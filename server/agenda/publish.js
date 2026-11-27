@@ -76,6 +76,9 @@ const BATCH_PAUSE_MS = 400;
 const ICS_BASE = 'https://www.liturgia.pt/agenda';
 const icsUrls = (year) => [`${ICS_BASE}/agenda${year}.ics`, `${ICS_BASE}/agenda${year + 1}.ics`];
 const LEGACY_ICS_URL = `${ICS_BASE}/agenda.ics`;
+// What a webcal:// subscription resolves to for calendar apps: some of them
+// fetch it over plain http, which a WAF may treat differently from https.
+const PLAIN_HTTP_ICS_URL = LEGACY_ICS_URL.replace('https:', 'http:');
 const VATICAN_INDEX_URL = 'https://www.vatican.va/content/leo-xiv/pt/prayers.html';
 
 const dayDTag = (date) => `mora-agenda:${date}`;
@@ -134,7 +137,17 @@ async function fetchText(url, label) {
         },
         signal: AbortSignal.timeout(30_000),
     });
-    if (!res.ok) throw new Error(`${label} responded ${res.status}`);
+    if (!res.ok) {
+        // Say who refused us: a 403 from a WAF looks nothing like one from the
+        // origin, and the headers and body start tell them apart.
+        const sent = ['server', 'cf-ray', 'cf-mitigated', 'x-sucuri-id', 'x-cache', 'via']
+            .map((h) => (res.headers.get(h) ? `${h}=${res.headers.get(h)}` : null))
+            .filter(Boolean)
+            .join(' ');
+        const body = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300);
+        console.warn(`${label} refused: ${res.status} ${sent} body: ${body}`);
+        throw new Error(`${label} responded ${res.status}`);
+    }
     const text = await res.text();
     if (!text) throw new Error(`${label} responded with an empty body`);
     return text;
@@ -366,9 +379,10 @@ async function main() {
             failures.push(error.message);
         }
     }
-    if (feeds.length === 0) {
+    for (const [url, label] of [[LEGACY_ICS_URL, 'agenda.ics'], [PLAIN_HTTP_ICS_URL, 'agenda.ics (http)']]) {
+        if (feeds.length > 0) break;
         try {
-            feeds.push(await fetchText(LEGACY_ICS_URL, 'agenda.ics'));
+            feeds.push(await fetchText(url, label));
         } catch (error) {
             failures.push(error.message);
         }
