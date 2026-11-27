@@ -70,7 +70,12 @@ const READ_CHUNK = 50;
 const BATCH_SIZE = 10;
 const BATCH_PAUSE_MS = 400;
 
-const ICS_URL = 'https://www.liturgia.pt/agenda/agenda.ics';
+// liturgia.pt publishes one file per year (agenda2027.ics) and the undated
+// agenda.ics is no longer reliably there. Fetch this year's and next year's,
+// plus the old name as a last resort when neither year's file is available.
+const ICS_BASE = 'https://www.liturgia.pt/agenda';
+const icsUrls = (year) => [`${ICS_BASE}/agenda${year}.ics`, `${ICS_BASE}/agenda${year + 1}.ics`];
+const LEGACY_ICS_URL = `${ICS_BASE}/agenda.ics`;
 const VATICAN_INDEX_URL = 'https://www.vatican.va/content/leo-xiv/pt/prayers.html';
 
 const dayDTag = (date) => `mora-agenda:${date}`;
@@ -282,7 +287,11 @@ async function publish(entry, secretKey, dryRun, acceptedBy) {
 export async function buildEntries(ics, theme, themeMonth) {
     const entries = [];
 
-    const days = parseIcsToDays(ics);
+    // One feed, or several (one per year) — later feeds win on a repeated day.
+    const days = new Map();
+    for (const feed of [].concat(ics)) {
+        for (const [date, info] of parseIcsToDays(feed)) days.set(date, info);
+    }
     for (const [date, info] of days) {
         entries.push({
             dTag: dayDTag(date),
@@ -348,7 +357,25 @@ async function main() {
     console.log(`Publishing as ${nip19.npubEncode(pubkey)}`);
     console.log(`Relays: ${RELAYS.join(', ')}`);
 
-    const ics = await fetchText(ICS_URL, 'liturgia.pt');
+    const feeds = [];
+    const failures = [];
+    for (const url of icsUrls(new Date().getUTCFullYear())) {
+        try {
+            feeds.push(await fetchText(url, url.split('/').pop()));
+        } catch (error) {
+            failures.push(error.message);
+        }
+    }
+    if (feeds.length === 0) {
+        try {
+            feeds.push(await fetchText(LEGACY_ICS_URL, 'agenda.ics'));
+        } catch (error) {
+            failures.push(error.message);
+        }
+    }
+    if (feeds.length === 0) throw new Error(`no calendar feed could be fetched: ${failures.join('; ')}`);
+    for (const message of failures) console.warn(`Skipped: ${message}`);
+    const ics = feeds;
 
     // The theme is a nicety on top of the calendar. A Vatican outage must not
     // stop the calendar — the thing people actually open the app for — from
@@ -366,7 +393,7 @@ async function main() {
 
     const entries = await buildEntries(ics, theme, themeMonth);
     if (entries.length === 0) throw new Error('the calendar feed parsed to no days at all');
-    console.log(`Feed has ${entries.length} entries (${ics.length} bytes in)`);
+    console.log(`Feed has ${entries.length} entries (${feeds.reduce((n, f) => n + f.length, 0)} bytes in, ${feeds.length} feed(s))`);
 
     // --force reads nothing, which plans the same as every relay being empty.
     const dTags = entries.map(({ dTag }) => dTag);
