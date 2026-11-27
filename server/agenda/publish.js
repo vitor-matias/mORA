@@ -118,7 +118,17 @@ function loadSecretKey() {
 // ── The feeds ────────────────────────────────────────────────────────────
 
 async function fetchText(url, label) {
-    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    // Node's default fetch announces itself as plain "node", which bot
+    // protection (liturgia.pt has answered 403 to it) is quick to refuse.
+    const res = await fetch(url, {
+        headers: {
+            'User-Agent':
+                'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+            Accept: 'text/calendar,text/html,application/xhtml+xml,*/*;q=0.8',
+            'Accept-Language': 'pt-PT,pt;q=0.9,en;q=0.5',
+        },
+        signal: AbortSignal.timeout(30_000),
+    });
     if (!res.ok) throw new Error(`${label} responded ${res.status}`);
     const text = await res.text();
     if (!text) throw new Error(`${label} responded with an empty body`);
