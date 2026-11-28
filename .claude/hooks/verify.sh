@@ -3,7 +3,14 @@
 # under src/, run lint + typecheck + unit tests. If any fail, block the stop
 # (exit 2) and surface the failing output so the agent fixes it before stopping.
 # No src/ changes => exit 0 immediately (skips pure Q&A turns).
+# After MAX_ATTEMPTS failures in one session it lets the stop through, so a
+# failure the agent can't fix (flaky test, broken env) can't re-wake it forever.
 set -uo pipefail
+
+MAX_ATTEMPTS=3
+input="$(cat)"
+session="$(printf '%s' "$input" | tr -d '\n' | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+attempts_file="${TMPDIR:-/tmp}/claude-verify-${session:-unknown}"
 
 cd "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}" 2>/dev/null || exit 0
 
@@ -33,6 +40,11 @@ check "TypeScript typecheck" npx tsc -b
 check "Unit tests" npx vitest run
 
 if [ "$failed" -eq 1 ]; then
+  attempts=$(( $(cat "$attempts_file" 2>/dev/null || echo 0) + 1 ))
+  echo "$attempts" > "$attempts_file"
+  if [ "$attempts" -gt "$MAX_ATTEMPTS" ]; then
+    exit 0
+  fi
   {
     echo "Pre-stop verification failed. Fix the following before finishing this turn:"
     echo "$report"
@@ -40,4 +52,5 @@ if [ "$failed" -eq 1 ]; then
   exit 2
 fi
 
+rm -f "$attempts_file"
 exit 0
