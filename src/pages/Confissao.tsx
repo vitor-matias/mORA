@@ -4,7 +4,7 @@ import { Check, Eraser, Lock, LockOpen, Save, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PrayerText } from "@/components/PrayerText";
 import { getPrayer } from "@/lib/devotional";
-import { deleteSavedExam, hasSavedExam, openExam, passkeysAvailable, saveExam } from "@/lib/confessionVault";
+import { deleteSavedExam, hasSavedExam, openExam, PasskeyUnsupportedError, passkeysAvailable, saveExam } from "@/lib/confessionVault";
 import { CATECHISM_URL, CONTRITION_NOTE, DOUBTS, EXAM_GUIDE_URL, EXAM_NOTE, EXAMS, FOUR_CS, HOW_TO, PENANCE_NOTE, RITE, RITE_NOTE, type Exam, type RiteLine } from "@/lib/confession";
 
 // An installed app stays in memory for hours: whoever picks up the unlocked
@@ -83,8 +83,13 @@ export default function Confissao() {
     // Keyed by exam, section and line, so marks survive switching exams.
     const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
     const examHeading = useRef<HTMLHeadingElement>(null);
-    const canSave = passkeysAvailable();
+    // Dropped for the session once a passkey turns out to lack PRF, so retries
+    // don't leave one useless passkey per tap in the password manager.
+    const [canSave, setCanSave] = useState(passkeysAvailable);
     const [saved, setSaved] = useState(() => canSave && hasSavedExam());
+    // Bumped by every reset, so an open still waiting on the passkey prompt
+    // can't bring back marks that were cleared meanwhile.
+    const resets = useRef(0);
     const [status, setStatus] = useState('');
     const [busy, setBusy] = useState(false);
     const exam = EXAMS.find((e) => e.id === examId) ?? EXAMS[0];
@@ -93,8 +98,12 @@ export default function Confissao() {
         if (!next.delete(key)) next.add(key);
         return next;
     });
-    const clear = () => {
+    const forget = () => {
+        resets.current++;
         setMarked(new Set());
+    };
+    const clear = () => {
+        forget();
         examHeading.current?.focus();
     };
     // Only the open exam's marks: a parent who switches to Crianças to go
@@ -108,26 +117,40 @@ export default function Confissao() {
         setBusy(true);
         try {
             setStatus(await work());
-        } catch {
-            setStatus('Não foi possível. Tente de novo.');
+        } catch (error) {
+            if (error instanceof PasskeyUnsupportedError) {
+                setCanSave(false);
+                setStatus(error.message);
+            } else {
+                setStatus('Não foi possível. Tente de novo.');
+            }
         } finally {
             setBusy(false);
         }
     };
     const save = () => run(async () => {
-        await saveExam([...marked].map((key) => ({ key, question: QUESTION_BY_KEY.get(key) ?? '' })));
+        // Only the open exam, as the list shows: a child's exam saved after
+        // the parent's own marks must not carry those along.
+        await saveExam(toTell);
         setSaved(true);
         return 'Exame guardado neste aparelho.';
     });
     const open = () => run(async () => {
+        const before = resets.current;
         const marks = await openExam();
+        if (resets.current !== before) return '';
         const still = marks.filter((m) => QUESTION_BY_KEY.get(m.key) === m.question);
         setMarked((prev) => new Set([...prev, ...still.map((m) => m.key)]));
         return still.length < marks.length ? 'Exame aberto. Algumas perguntas mudaram entretanto e não foram repostas.' : 'Exame aberto.';
     });
     const remove = () => {
         if (!window.confirm('Apagar o exame guardado neste aparelho? Não se pode desfazer.')) return;
-        deleteSavedExam();
+        try {
+            deleteSavedExam();
+        } catch {
+            setStatus('Não foi possível apagar. Tente de novo.');
+            return;
+        }
         setSaved(false);
         setStatus('Exame guardado apagado.');
     };
@@ -136,9 +159,9 @@ export default function Confissao() {
         let hiddenAt = 0;
         const onVisibility = () => {
             if (document.hidden) hiddenAt = Date.now();
-            else if (hiddenAt && Date.now() - hiddenAt > FORGET_AFTER_HIDDEN_MS) setMarked(new Set());
+            else if (hiddenAt && Date.now() - hiddenAt > FORGET_AFTER_HIDDEN_MS) forget();
         };
-        const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) setMarked(new Set()); };
+        const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) forget(); };
         document.addEventListener('visibilitychange', onVisibility);
         window.addEventListener('pageshow', onPageShow);
         return () => {

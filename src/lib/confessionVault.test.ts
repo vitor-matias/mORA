@@ -33,6 +33,19 @@ describe('saved exam of conscience', () => {
         expect(await openExam()).toEqual(marks);
     });
 
+    it('stores the same size whatever is marked', async () => {
+        stubBrowser(true);
+        await saveExam(marks);
+        const one = store.get('mora-exame-guardado')!.length;
+        await saveExam(Array.from({ length: 30 }, (_, i) => ({ key: `adultos-1-${i}`, question: 'Menti?' })));
+        expect(store.get('mora-exame-guardado')!.length).toBe(one);
+    });
+
+    it('says no saved exam when storage is blocked', () => {
+        vi.stubGlobal('localStorage', { getItem: () => { throw new DOMException('blocked', 'SecurityError'); } });
+        expect(hasSavedExam()).toBe(false);
+    });
+
     it('creates the passkey once, even across a delete', async () => {
         stubBrowser(true);
         await saveExam(marks);
