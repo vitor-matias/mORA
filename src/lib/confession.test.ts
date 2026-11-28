@@ -64,14 +64,15 @@ describe('exams of conscience', () => {
 });
 
 describe('Confissão page privacy', () => {
-    // What someone marks in an exam of conscience must never outlive the page.
+    // What someone marks in an exam of conscience must never outlive the page,
+    // except sealed under a passkey by confessionVault, on request.
     // The page has no tests that render it, so guard its source instead: any
     // way of keeping or sending the marks has to be added here on purpose.
     it('imports nothing that could keep or send the marks', () => {
         const imports = [...source.matchAll(/from ["']([^"']+)["']/g)].map((m) => m[1]).sort();
         expect(imports).toEqual([
             '@/components/PrayerText', '@/components/layout/PageHeader', '@/lib/confession',
-            '@/lib/devotional', 'lucide-react', 'react', 'react-router-dom',
+            '@/lib/confessionVault', '@/lib/devotional', 'lucide-react', 'react', 'react-router-dom',
         ]);
     });
 

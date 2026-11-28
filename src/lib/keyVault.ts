@@ -15,6 +15,8 @@
 // the same secret for Oremus and a different one for any other site.
 const PRF_SALT = new TextEncoder().encode('mora-key-vault-v1');
 const HKDF_INFO = new TextEncoder().encode('mora-nsec-encryption');
+// Other secrets get their own HKDF info, so their keys never match the nsec's.
+const SECRET_INFO = new TextEncoder().encode('mora-secret-encryption');
 
 export interface ProtectedKey {
     /** base64url credential id of the passkey that unlocks this. */
@@ -75,10 +77,10 @@ type PrfExtension = { enabled?: boolean; results?: PrfResults };
 
 /** Turns the passkey's PRF output into an AES-GCM key. Non-extractable, so
     the derived key can't be read back out of the page either. */
-async function deriveAesKey(prfOutput: ArrayBuffer, salt: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
+async function deriveAesKey(prfOutput: ArrayBuffer, salt: Uint8Array<ArrayBuffer>, info = HKDF_INFO): Promise<CryptoKey> {
     const base = await crypto.subtle.importKey('raw', prfOutput, 'HKDF', false, ['deriveKey']);
     return crypto.subtle.deriveKey(
-        { name: 'HKDF', hash: 'SHA-256', salt, info: HKDF_INFO },
+        { name: 'HKDF', hash: 'SHA-256', salt, info },
         base,
         { name: 'AES-GCM', length: 256 },
         false,
@@ -106,11 +108,8 @@ async function evaluatePrf(credentialId?: string): Promise<ArrayBuffer> {
     return secret;
 }
 
-/**
- * Creates a passkey and encrypts `privkeyHex` under it. The caller is
- * responsible for dropping the plaintext copy once this resolves.
- */
-export async function protectKey(privkeyHex: string, accountName: string): Promise<ProtectedKey> {
+/** Creates a PRF-capable passkey and returns its base64url credential id. */
+export async function createPrfPasskey(accountName: string): Promise<string> {
     if (!passkeysAvailable()) throw new PasskeyUnsupportedError();
 
     const credential = await navigator.credentials.create({
@@ -144,7 +143,15 @@ export async function protectKey(privkeyHex: string, accountName: string): Promi
         throw new PasskeyUnsupportedError();
     }
 
-    const credentialId = toBase64Url(credential.rawId);
+    return toBase64Url(credential.rawId);
+}
+
+/**
+ * Creates a passkey and encrypts `privkeyHex` under it. The caller is
+ * responsible for dropping the plaintext copy once this resolves.
+ */
+export async function protectKey(privkeyHex: string, accountName: string): Promise<ProtectedKey> {
+    const credentialId = await createPrfPasskey(accountName);
     // Creation doesn't return PRF output on every platform; a follow-up
     // assertion is the portable way to obtain it.
     const prfOutput = await evaluatePrf(credentialId);
@@ -183,5 +190,29 @@ export async function unlockKey(stored: ProtectedKey): Promise<string> {
         // Wrong passkey, or storage tampered with — AES-GCM authenticates, so
         // this is the only way to find out.
         throw new VaultLockedError('Não foi possível desencriptar a chave com esta chave de acesso.');
+    }
+}
+
+/** Encrypts `plaintext` under an existing passkey (one prompt). */
+export async function sealSecret(plaintext: string, credentialId: string): Promise<ProtectedKey> {
+    if (!passkeysAvailable()) throw new PasskeyUnsupportedError();
+    const prfOutput = await evaluatePrf(credentialId);
+    const salt = randomBytes(32);
+    const iv = randomBytes(12);
+    const aesKey = await deriveAesKey(prfOutput, salt, SECRET_INFO);
+    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, new TextEncoder().encode(plaintext));
+    return { credentialId, iv: toBase64Url(iv), salt: toBase64Url(salt), ciphertext: toBase64Url(ciphertext) };
+}
+
+/** Prompts for the passkey and returns what sealSecret encrypted. */
+export async function openSecret(stored: ProtectedKey): Promise<string> {
+    if (!passkeysAvailable()) throw new PasskeyUnsupportedError();
+    const prfOutput = await evaluatePrf(stored.credentialId);
+    const aesKey = await deriveAesKey(prfOutput, fromBase64Url(stored.salt), SECRET_INFO);
+    try {
+        const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64Url(stored.iv) }, aesKey, fromBase64Url(stored.ciphertext));
+        return new TextDecoder().decode(plaintext);
+    } catch {
+        throw new VaultLockedError('Não foi possível abrir o que foi guardado com esta chave de acesso.');
     }
 }
