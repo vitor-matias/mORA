@@ -65,6 +65,14 @@ describe('saved exam of conscience', () => {
         expect(await openExam()).toEqual(marks);
     });
 
+    it('keeps a just-made passkey when its first prompt is cancelled', async () => {
+        stubBrowser(true);
+        get.mockRejectedValueOnce(new DOMException('cancelled', 'NotAllowedError'));
+        await expect(saveExam(marks)).rejects.toThrow();
+        await saveExam(marks);
+        expect(create).toHaveBeenCalledTimes(1);
+    });
+
     it('writes nothing without passkeys', async () => {
         stubBrowser(false);
         await expect(saveExam(marks)).rejects.toThrow();

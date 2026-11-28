@@ -36,12 +36,17 @@ export function hasSavedExam(): boolean {
 export async function saveExam(marks: SavedMark[]): Promise<void> {
     if (!passkeysAvailable()) throw new Error('Sem chaves de acesso neste aparelho.');
     let credentialId = unlockFailed ? null : localStorage.getItem(PASSKEY);
+    const fresh = !credentialId;
     if (!credentialId) {
         // A neutral name: it shows (and syncs) in the password manager.
         credentialId = await createPrfPasskey('Oremus · notas');
         localStorage.setItem(PASSKEY, credentialId);
+        // Just made, so it certainly exists: a cancelled prompt now must not
+        // make the next save create yet another.
+        unlockFailed = false;
     }
-    const sealed = await unlocking(sealSecret(pad(JSON.stringify(marks)), credentialId));
+    const sealing = sealSecret(pad(JSON.stringify(marks)), credentialId);
+    const sealed = await (fresh ? sealing : unlocking(sealing));
     localStorage.setItem(SAVED, JSON.stringify(sealed));
 }
 
