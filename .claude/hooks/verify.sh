@@ -16,6 +16,7 @@ cd "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}" 2>/dev/
 
 # Nothing to verify if src/ has no pending changes.
 if [ -z "$(git status --porcelain -- src 2>/dev/null)" ]; then
+  rm -f "$attempts_file"
   exit 0
 fi
 
@@ -43,6 +44,8 @@ if [ "$failed" -eq 1 ]; then
   attempts=$(( $(cat "$attempts_file" 2>/dev/null || echo 0) + 1 ))
   echo "$attempts" > "$attempts_file"
   if [ "$attempts" -gt "$MAX_ATTEMPTS" ]; then
+    # Let this stop through, but re-arm for the next turn's failures.
+    rm -f "$attempts_file"
     exit 0
   fi
   {
