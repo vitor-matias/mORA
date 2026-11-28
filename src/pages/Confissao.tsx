@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, Eraser, Lock } from "lucide-react";
+import { Check, Eraser, Lock, LockOpen, Save, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PrayerText } from "@/components/PrayerText";
 import { getPrayer } from "@/lib/devotional";
+import { deleteSavedExam, hasSavedExam, openExam, passkeysAvailable, saveExam } from "@/lib/confessionVault";
 import { CATECHISM_URL, CONTRITION_NOTE, DOUBTS, EXAM_GUIDE_URL, EXAM_NOTE, EXAMS, FOUR_CS, HOW_TO, PENANCE_NOTE, RITE, RITE_NOTE, type Exam, type RiteLine } from "@/lib/confession";
 
 // An installed app stays in memory for hours: whoever picks up the unlocked
 // phone later must not find the marks still there.
 const FORGET_AFTER_HIDDEN_MS = 15 * 60_000;
+
+const QUESTION_BY_KEY = new Map<string, string>(EXAMS.flatMap((e) => e.sections.flatMap((section, s) =>
+    section.questions.map((question, i) => [`${e.id}-${s}-${i}`, question] as const))));
 
 const TABS = [
     { id: 'exame', label: 'Exame' },
@@ -66,9 +70,10 @@ function Spoken({ who, text }: { who: 'penitente' | 'sacerdote'; text: string })
 /**
  * Reconciliação (/reconciliacao): an exam of conscience to choose from, the Catechism's answers to
  * the usual doubts, then what is said in the confessional. What the penitent
- * marks lives in this component's state and nowhere else (no store, no
- * storage, no URL, no sync, no share): leaving the page, or 15 minutes away
- * from the app, forgets it. confession.test.ts holds that line.
+ * marks lives in this component's state (no store, no URL, no sync, no
+ * share): leaving the page, or 15 minutes away from the app, forgets it.
+ * The one exception is an explicit «Guardar», which seals the marks under a
+ * passkey on this device (confessionVault). confession.test.ts holds that line.
  */
 export default function Confissao() {
     // The tabs only choose what is shown: the marks live here, above them,
@@ -78,6 +83,10 @@ export default function Confissao() {
     // Keyed by exam, section and line, so marks survive switching exams.
     const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
     const examHeading = useRef<HTMLHeadingElement>(null);
+    const canSave = passkeysAvailable();
+    const [saved, setSaved] = useState(() => canSave && hasSavedExam());
+    const [status, setStatus] = useState('');
+    const [busy, setBusy] = useState(false);
     const exam = EXAMS.find((e) => e.id === examId) ?? EXAMS[0];
     const toggle = (key: string) => setMarked((prev) => {
         const next = new Set(prev);
@@ -94,6 +103,34 @@ export default function Confissao() {
         const key = `${exam.id}-${s}-${i}`;
         return marked.has(key) ? [{ key, question }] : [];
     }));
+
+    const run = async (work: () => Promise<string>) => {
+        setBusy(true);
+        try {
+            setStatus(await work());
+        } catch {
+            setStatus('Não foi possível. Tente de novo.');
+        } finally {
+            setBusy(false);
+        }
+    };
+    const save = () => run(async () => {
+        await saveExam([...marked].map((key) => ({ key, question: QUESTION_BY_KEY.get(key) ?? '' })));
+        setSaved(true);
+        return 'Exame guardado neste aparelho.';
+    });
+    const open = () => run(async () => {
+        const marks = await openExam();
+        const still = marks.filter((m) => QUESTION_BY_KEY.get(m.key) === m.question);
+        setMarked((prev) => new Set([...prev, ...still.map((m) => m.key)]));
+        return still.length < marks.length ? 'Exame aberto. Algumas perguntas mudaram entretanto e não foram repostas.' : 'Exame aberto.';
+    });
+    const remove = () => {
+        if (!window.confirm('Apagar o exame guardado neste aparelho? Não se pode desfazer.')) return;
+        deleteSavedExam();
+        setSaved(false);
+        setStatus('Exame guardado apagado.');
+    };
 
     useEffect(() => {
         let hiddenAt = 0;
@@ -141,10 +178,25 @@ export default function Confissao() {
 
                 {tab === 'exame' && (
                     <div role="tabpanel" id="confissao-panel-exame" aria-labelledby="confissao-tab-exame" className="space-y-10">
+                        <div className="space-y-3">
                         <p className="flex gap-2 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
                             <Lock size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
-                            Nada do que se marca aqui é guardado pela aplicação nem sai deste aparelho. As marcas apagam-se ao sair da página ou passados 15 minutos fora da aplicação.
+                            {canSave
+                                ? 'Nada do que se marca aqui sai deste aparelho. As marcas apagam-se ao sair da página ou passados 15 minutos fora da aplicação, a menos que as guarde: ficam cifradas neste aparelho e só se abrem com a impressão digital, o rosto ou o código do aparelho.'
+                                : 'Nada do que se marca aqui é guardado pela aplicação nem sai deste aparelho. As marcas apagam-se ao sair da página ou passados 15 minutos fora da aplicação.'}
                         </p>
+                        {saved && (
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button type="button" onClick={open} disabled={busy} className="pressable min-h-11 inline-flex items-center gap-1.5 px-3.5 rounded-xl cta-primary text-sm font-semibold">
+                                    <LockOpen size={16} aria-hidden="true" /> Abrir o exame guardado
+                                </button>
+                                <button type="button" onClick={remove} disabled={busy} className="pressable pressable-small min-h-11 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200">
+                                    <Trash2 size={14} aria-hidden="true" /> Apagar
+                                </button>
+                            </div>
+                        )}
+                        <p role="status" className="text-xs text-zinc-500 dark:text-zinc-400">{status}</p>
+                        </div>
 
                         <section aria-labelledby="exame">
                             <h2 id="exame" ref={examHeading} tabIndex={-1} className="text-lg font-bold tracking-tight mb-3 outline-hidden">Exame de consciência</h2>
@@ -193,6 +245,17 @@ export default function Confissao() {
                             <section aria-labelledby="levar" className="p-4 surface rounded-2xl">
                                 <div className="flex items-center justify-between gap-3 mb-3">
                                     <h2 id="levar" className="text-base font-bold">Para levar à confissão</h2>
+                                    <div className="flex gap-1">
+                                    {canSave && (
+                                        <button
+                                            type="button"
+                                            onClick={save}
+                                            disabled={busy}
+                                            className="pressable pressable-small min-h-11 inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 px-2.5 rounded-lg"
+                                        >
+                                            <Save size={14} aria-hidden="true" /> {saved ? 'Substituir o guardado' : 'Guardar'}
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={clear}
@@ -200,6 +263,7 @@ export default function Confissao() {
                                     >
                                         <Eraser size={14} aria-hidden="true" /> Limpar
                                     </button>
+                                    </div>
                                 </div>
                                 <ol className="list-decimal pl-5 space-y-1.5 text-sm text-zinc-800 dark:text-zinc-200 leading-snug">
                                     {toTell.map(({ key, question }) => <li key={key}>{question}</li>)}
