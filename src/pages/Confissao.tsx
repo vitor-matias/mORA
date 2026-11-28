@@ -140,6 +140,9 @@ export default function Confissao() {
         const marks = await openExam();
         if (resets.current !== before) return '';
         const still = marks.filter((m) => QUESTION_BY_KEY.get(m.key) === m.question);
+        // A save holds one exam's marks: show that exam, or they'd be invisible.
+        const savedExam = EXAMS.find((e) => still[0]?.key.startsWith(`${e.id}-`));
+        if (savedExam) setExamId(savedExam.id);
         setMarked((prev) => new Set([...prev, ...still.map((m) => m.key)]));
         return still.length < marks.length ? 'Exame aberto. Algumas perguntas mudaram entretanto e não foram repostas.' : 'Exame aberto.';
     });
