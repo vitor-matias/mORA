@@ -2,17 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 // @ts-expect-error no types for ws in the app project
 import { WebSocketServer } from 'ws';
 // @ts-expect-error plain JS server module, no types
-import { decodeHtmlEntities, planEntry, publishedHashesOn } from '../../server/agenda/publish.js';
-
-describe('decodeHtmlEntities', () => {
-    it('decodes the entities vatican.va puts in its titles', () => {
-        expect(decodeHtmlEntities('V&iacute;deo &laquo;Reza&raquo; &ndash; Pelas fam&iacute;lias, a&ccedil;&atilde;o &#233;&#xE9;'))
-            .toBe('Vídeo «Reza» – Pelas famílias, ação éé');
-    });
-    it('leaves unknown entities and plain text alone', () => {
-        expect(decodeHtmlEntities('a &bogus; b &zzacute; &#0;')).toBe('a &bogus; b &zzacute; &#0;');
-    });
-});
+import { planEntry, publishedHashesOn } from '../../server/agenda/publish.js';
 
 const entry = { dTag: 'mora-agenda:2026-11-03', content: '{"color":"green"}', tags: [], date: '2026-11-03' };
 // sha256 of entry.content, the hash a relay holding this exact day reports.

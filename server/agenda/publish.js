@@ -148,28 +148,7 @@ async function fetchVaticanTheme(month) {
     const titleMatch = (await fetchText(url, 'vatican.va document')).match(/<title>([^<]*)<\/title>/i);
     if (!titleMatch) return null;
 
-    return { title: decodeHtmlEntities(titleMatch[1]).trim(), url };
-}
-
-const NAMED_ENTITIES = {
-    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
-    laquo: '«', raquo: '»', ndash: '–', mdash: '—', hellip: '…',
-    lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”',
-};
-// "iacute" → "i" + a combining acute, composed back to "í".
-const ACCENTS = { acute: '́', grave: '̀', circ: '̂', tilde: '̃', uml: '̈', cedil: '̧', ring: '̊' };
-
-/** vatican.va writes accents as HTML entities; the app shows text as-is. Unknown entities are left alone. */
-export function decodeHtmlEntities(text) {
-    return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, name) => {
-        if (name[0] === '#') {
-            const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : Number(name.slice(1));
-            return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-        }
-        if (NAMED_ENTITIES[name]) return NAMED_ENTITIES[name];
-        const accent = name.length > 1 && ACCENTS[name.slice(1)];
-        return accent && /[a-z]/i.test(name[0]) ? (name[0] + accent).normalize('NFC') : whole;
-    });
+    return { title: titleMatch[1].trim(), url };
 }
 
 // ── Relays ───────────────────────────────────────────────────────────────
