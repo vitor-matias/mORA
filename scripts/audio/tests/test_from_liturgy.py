@@ -167,7 +167,7 @@ def bucket(monkeypatch):
     monkeypatch.setenv("R2_BUCKET", "audio")
     monkeypatch.setenv("R2_ACCOUNT_ID", "0" * 32)
     calls = []
-    monkeypatch.setattr(r2, "_sync", lambda source, destination, *options: calls.append((source, destination, options)))
+    monkeypatch.setattr(r2, "_s3", lambda verb, source, destination, *options: calls.append((source, destination, options)))
     monkeypatch.setattr(daily, "fetch", lambda date: day(date))
     return calls
 
@@ -190,7 +190,7 @@ def test_bucket_is_read_before_and_written_even_after_a_failure(bucket, monkeypa
 
 
 def test_nothing_is_synthesized_if_the_bucket_cannot_be_read(bucket, monkeypatch, tmp_path):
-    monkeypatch.setattr(r2, "_sync", lambda *a: (_ for _ in ()).throw(OSError("no bucket")))
+    monkeypatch.setattr(r2, "_s3", lambda *a: (_ for _ in ()).throw(OSError("no bucket")))
     monkeypatch.setattr(daily, "render", lambda *a: pytest.fail("would pay twice"))
     assert len(daily.run("2026-12-05", ["laudes"], dry_run=False, root=tmp_path)) == 1
 
@@ -221,3 +221,18 @@ def test_pauses_between_parts():
     sections = build({"masses": [{"date": "2026-12-05"}], "memories": [{"parts": parts}]}, "2026-12-05", "sexta")["sections"]
     last = {s["id"][:2]: (s["type"], s["pause_after_ms"]) for s in sections}
     assert list(last.values()) == [("antiphon", 1500), ("psalm", 1500), ("doxology", 1800), ("antiphon", 1500), ("prayer", 2500)]
+
+
+def test_only_content_addressed_pieces_may_be_skipped_on_upload(monkeypatch, tmp_path):
+    monkeypatch.setenv("R2_BUCKET", "audio")
+    monkeypatch.setenv("R2_ACCOUNT_ID", "a" * 32)
+    ran = []
+    monkeypatch.setattr(r2.subprocess, "run", lambda command, **kw: ran.append(command))
+    for folder in ("audio/pt-pt", "audio/hours", "manifests"):
+        (tmp_path / folder).mkdir(parents=True)
+    r2.push(tmp_path)
+    for command in ran:
+        piece = command[3].endswith("pt-pt")
+        assert command[2] == ("sync" if piece else "cp")
+        assert ("--size-only" in command) == piece and ("--recursive" in command) != piece
+    assert len(ran) == 4

@@ -23,7 +23,7 @@ def enabled() -> bool:
     return bool(os.environ.get("R2_BUCKET"))
 
 
-def _sync(source: str, destination: str, *options: str) -> None:
+def _s3(verb: str, source: str, destination: str, *options: str) -> None:
     account = os.environ.get("R2_ACCOUNT_ID", "")
     if not re.fullmatch(r"[0-9a-f]{32}", account):
         raise ValueError("R2_ACCOUNT_ID must be the 32-character Cloudflare account ID")
@@ -35,7 +35,7 @@ def _sync(source: str, destination: str, *options: str) -> None:
         "AWS_RESPONSE_CHECKSUM_VALIDATION": "when_required",
     }
     subprocess.run(
-        ["aws", "s3", "sync", source, destination, "--endpoint-url", f"https://{account}.r2.cloudflarestorage.com",
+        ["aws", "s3", verb, source, destination, "--endpoint-url", f"https://{account}.r2.cloudflarestorage.com",
          "--only-show-errors", *options],
         check=True, env=environment,
     )
@@ -49,12 +49,16 @@ def pull(hashes: list[str], public: Path) -> None:
     """Fetch whichever of these pieces the bucket already has, so they are not paid for again."""
     include = [arg for digest in sorted(set(hashes)) for arg in ("--include", f"{digest}.*")]
     if include:
-        _sync(_remote(PIECES), str(public / PIECES), "--exclude", "*", *include)
+        _s3("sync", _remote(PIECES), str(public / PIECES), "--exclude", "*", *include)
 
 
 def push(public: Path) -> None:
     for folder, extension, content_type in UPLOADS:
-        if (public / folder).is_dir():
-            # .part files are half-written audio and match none of these patterns.
-            _sync(str(public / folder), _remote(folder), "--exclude", "*", "--include", f"*.{extension}",
-                  "--exclude", "*.part.*", "--content-type", content_type, "--size-only")
+        if not (public / folder).is_dir():
+            continue
+        # A piece's name is a hash of its content, so one already there need not be sent again. Manifests
+        # and joined Hours keep their name when they change, often at the same size: always send those.
+        verb, how = ("sync", "--size-only") if folder == PIECES else ("cp", "--recursive")
+        # .part files are half-written audio.
+        _s3(verb, str(public / folder), _remote(folder), "--exclude", "*", "--include", f"*.{extension}",
+            "--exclude", "*.part.*", "--content-type", content_type, how)
