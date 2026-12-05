@@ -1,3 +1,4 @@
+import io
 import json
 import subprocess
 import sys
@@ -9,6 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import daily  # noqa: E402
+import from_liturgy  # noqa: E402
 import r2  # noqa: E402
 from from_liturgy import build, sections_from_html, verses  # noqa: E402
 
@@ -278,3 +280,19 @@ def test_prune_deletes_nothing_when_a_manifest_is_unreadable(monkeypatch, manife
         with pytest.raises(ValueError):
             r2.prune(date(2026, 12, 5))
     assert len(deleted) == deletes
+
+
+def test_a_missing_closing_antiphon_does_not_upset_the_gospel_canticle():
+    html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 3')} Três.</p><p>a *<br />b.</p>"
+            f"<h3>{RED('Cântico evangélico')}</h3><p>{RED('Ant.')} Bendito.</p><p>c *<br />d.</p><p>{RED('Ant.')} Bendito.</p>")
+    assert [t for _, t in sections_from_html(html, "Laudes")] == [
+        "Três.", "Três.", "a *\nb.", "Bendito.", "Bendito.", "c *\nd.", "Bendito."]
+
+
+@pytest.mark.parametrize("body", [
+    '{"errors": [{"message": "boom"}], "data": {"liturgyWithMemories": null}}', '{"data": null}', '{"data": {"liturgyWithMemories": null}}',
+])
+def test_a_feed_without_data_fails_that_day_only(monkeypatch, tmp_path, body):
+    monkeypatch.setattr(from_liturgy.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(body.encode()))
+    failures = daily.run("2026-12-05", ["laudes"], dry_run=True, root=tmp_path)
+    assert len(failures) == 1 and "no liturgy" in failures[0]

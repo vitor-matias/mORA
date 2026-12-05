@@ -164,6 +164,7 @@ def sections_from_html(html: str, part: str) -> list[tuple[str, str]]:
         if tag == "h3":
             kind = next((k for prefix, k in TYPES if whole.casefold().startswith(prefix.casefold())), "text")
             skipping = False
+            antiphon = ""  # an antiphon never carries into the next section, even if its closing is missing
             continue
         if re.match(r"(?i)ou\b\s*(?:[–—:-]|$)", whole):
             skipping = True  # an alternative to what was just read
@@ -270,7 +271,12 @@ def fetch(date: str) -> dict:
         headers={"Content-Type": "application/json"},
     )
     with urllib.request.urlopen(request, timeout=60) as response:
-        return json.load(response)["data"]["liturgyWithMemories"]
+        answer = json.load(response)
+    # The feed can answer 200 with errors and no data.
+    liturgy = (answer.get("data") or {}).get("liturgyWithMemories")
+    if answer.get("errors") or not liturgy:
+        raise ValueError(f"the feed returned no liturgy for {date}: {str(answer.get('errors'))[:200]}")
+    return liturgy
 
 
 def write_json(path: Path, data: dict) -> None:
