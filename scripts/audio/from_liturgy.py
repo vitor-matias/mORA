@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""Fetch one day's Laudes (with the Invitatory), Sexta or Vespers and write the sections JSON generate_audio.py reads.
+
+The output holds copyrighted liturgical text: data/liturgy/ is git ignored.
+"""
+
+import argparse
+import json
+import re
+import sys
+import urllib.request
+from html.parser import HTMLParser
+from pathlib import Path
+
+API = "https://apiapp.glauco.it/liturgiadashoras/graphql"
+QUERY = """query($date: String!) { liturgyWithMemories(date: $date, rite: "portoghese") {
+    masses { date } memories { parts { title verses { order text } } } } }"""
+# h3 heading prefix -> section type; longest prefixes first.
+TYPES = (
+    ("Hino", "hymn"), ("Salmodia", "psalm"), ("Leitura breve", "reading"),
+    ("Responsório", "responsory"), ("Cântico evangélico", "canticle"), ("Preces", "preces"),
+    ("Oração dominical", "our_father"), ("Oração", "prayer"), ("Despedida", "dismissal"),
+    ("Invocação", "invocation"), ("Conclusão", "conclusion"),
+)
+# Hour -> the feed parts it is made of; of alternatives, the first one present (Vespers is I or II on feasts).
+HOURS = {
+    "laudes": (("Invitatório",), ("Laudes",)),
+    "sexta": (("Sexta",),),
+    "vesperas": (("Vésperas", "Vésperas I", "Vésperas II"),),
+}
+# Consecutive blocks of these share a number; each stanza or intercession is its own section, so it gets a pause.
+GROUPED = {"hymn", "psalm", "canticle", "preces", "reading"}
+# Added to the silence the voice already leaves at the end of each piece (about 0.35 s).
+HALF_PAUSE_MS = 400
+VERSE_PAUSE_MS = 600
+STANZA_PAUSE_MS = 900
+VERSED = {"psalm", "canticle", "doxology"}
+# The silence that closes a whole part; antiphons and doxologies lead straight on, so theirs is shorter.
+PART_PAUSE_MS = 2500
+LINKING_PAUSE_MS = {"antiphon": 1500, "doxology": 1800}
+BEFORE_DOXOLOGY_MS = 1500
+MARKER = re.compile(r"(?:V\.|R\.|Ant\.?(?:\s*\d+)?|—)$")
+
+
+DIV = r"<div[^>]*>((?:(?!<div|<p[ >]|<h\d).)*?)</div>"
+
+
+def divs_to_paragraphs(html: str) -> str:
+    """Some days mark a psalm up as one div per line: an empty div ends a stanza, an antiphon stands alone."""
+    def convert(run):
+        paragraphs: list[list[str]] = [[]]
+        for inner in re.findall(DIV, run.group(0), re.S):
+            plain = re.sub(r"<[^>]+>|&nbsp;|\s", "", inner)
+            if not plain:
+                paragraphs.append([])
+            elif plain.startswith("Ant") and "#ff0000" in inner:
+                paragraphs += [[inner], []]
+            else:
+                paragraphs[-1].append(inner)
+        return "".join(f"<p>{'<br />'.join(lines)}</p>" for lines in paragraphs if lines)
+
+    return re.sub(rf"(?:{DIV}\s*)+", convert, html, flags=re.S)
+
+
+class Blocks(HTMLParser):
+    """Turn the feed's HTML into (tag, lines); a line is a list of (text, is_red, is_italic)."""
+
+    def __init__(self):
+        super().__init__()
+        self.blocks, self.red, self.italic, self.spans = [], 0, 0, []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("p", "h3", "h6"):
+            self.blocks.append((tag, [[]]))
+        elif tag == "br" and self.blocks:
+            self.blocks[-1][1].append([])
+        elif tag == "span":
+            red = "#ff0000" in (dict(attrs).get("style") or "")
+            self.spans.append(red)
+            self.red += red
+        elif tag == "em":
+            self.italic += 1
+
+    def handle_endtag(self, tag):
+        if tag == "span" and self.spans:
+            self.red -= self.spans.pop()
+        elif tag == "em":
+            self.italic -= 1
+
+    def handle_data(self, data):
+        if self.blocks and data.strip("\n"):
+            self.blocks[-1][1][-1].append((data.replace("\xa0", " "), self.red > 0, self.italic > 0))
+
+
+def spoken(line) -> str:
+    return "".join(text for text, red, _ in line if not red).strip()
+
+
+def rubric(line) -> str:
+    return " ".join("".join(text for text, red, _ in line if red).split())
+
+
+def join_lines(lines) -> str:
+    parts: list[str] = []
+    for line in lines:
+        text = spoken(line)
+        if not text:
+            continue
+        # The feed often leaves a versicle unpunctuated; without a stop it runs into the response.
+        if parts and MARKER.match(rubric(line)) and parts[-1][-1].isalnum():
+            parts[-1] += "."
+        parts.append(text)
+    return "\n".join(parts)
+
+
+def verses(stanza: str) -> list[str]:
+    """Cut a stanza into verses. Half-verses often wrap onto extra lines, so lines cannot just be paired."""
+    lines = stanza.split("\n")
+    marks = [i for i, line in enumerate(lines) if line.endswith("*")]
+    if not marks:  # unpointed (Psalm 94): pairs, never leaving a line on its own
+        cuts = list(range(2, len(lines) - 1, 2))
+    else:
+        # One verse ends somewhere between two mediation asterisks: at the strongest punctuation there.
+        cuts = []
+        for mark, following in zip(marks, marks[1:]):
+            ends = [i for i in range(mark + 1, following) if not lines[i].endswith("†")]
+            if len(ends) > 1:  # do not leave a scrap such as "nosso pai, *" as a whole first half
+                ends = [i for i in ends if len(" ".join(lines[i + 1:following + 1])) >= 15] or ends
+            if ends:
+                cuts.append(max(ends, key=lambda i: (stop_strength(lines[i]), -i)) + 1)
+    return ["\n".join(lines[a:b]) for a, b in zip([0, *cuts], [*cuts, len(lines)])]
+
+
+def halves(verse: str, pointed: bool) -> list[str]:
+    """Break a verse at its asterisk and flex; an unpointed psalm breaks at every line."""
+    out, current = [], []
+    for line in verse.split("\n"):
+        current.append(line.rstrip(" *†"))  # the silence replaces the mark, and its own punctuation stays
+        if not pointed or line.endswith(("*", "†")):
+            out.append("\n".join(current))
+            current = []
+    if current:
+        out.append("\n".join(current))
+    return out
+
+
+def stop_strength(line: str) -> int:
+    end = line.rstrip("»”\"")[-1:]
+    return 3 if end in ".!?" else 2 if end in ";:" else 1 if end == "," else 0
+
+
+def sections_from_html(html: str, part: str) -> list[tuple[str, str]]:
+    """Return (type, text) for what is read aloud: no headings, rubrics, psalm titles or alternatives."""
+    parser = Blocks()
+    parser.feed(divs_to_paragraphs(html).replace("\xad", "").replace("&shy;", ""))  # soft hyphens would split words
+    parser.close()
+    out: list[tuple[str, str]] = []
+    kind = "invitatory" if part == "Invitatório" else "text"
+    skipping = False
+    response = ""
+    antiphon = ""  # the one opened before the current psalm and not yet repeated after it
+    for tag, lines in parser.blocks:
+        whole = " ".join("".join(t for line in lines for t, _, _ in line).split())
+        if tag == "h3":
+            kind = next((k for prefix, k in TYPES if whole.casefold().startswith(prefix.casefold())), "text")
+            skipping = False
+            continue
+        if re.match(r"(?i)ou\b\s*(?:[–—:-]|$)", whole):
+            skipping = True  # an alternative to what was just read
+        if kind == "hymn" and re.fullmatch(r"I{2,3}|IV", whole):
+            skipping = True  # hymns II onwards are alternatives to the first
+        if skipping or tag != "p" or not whole:
+            continue
+        first = lines[0]
+        if rubric(first) and not spoken(first) and not MARKER.match(rubric(first)):
+            if any(italic for line in lines for _, _, italic in line):
+                continue  # psalm title and its epigraph
+        if kind in ("psalm", "canticle") and re.search(r"\([^()]*\)\.?$", spoken(lines[-1])) and any(i for line in lines for _, _, i in line):
+            continue  # an epigraph set apart from its title
+        if kind == "dismissal":
+            if "individual" not in rubric(first):
+                continue  # the other forms need a priest, or are optional
+        text = join_lines(lines)
+        if not text:
+            continue
+        if rubric(first).startswith("Ant"):
+            if len(text) > 400:
+                raise ValueError("an antiphon runs on for hundreds of characters; the feed layout is not understood")
+            block = "antiphon"
+        elif text.startswith("Glória ao Pai e ao Filho") and re.search(r"(?i)como era|ao Deus que é", text):
+            block = "doxology"  # its own section, so it is synthesized once and reused
+        else:
+            block = "psalm" if kind == "invitatory" and len(lines) > 2 and not rubric(first) else kind
+        out.append((block, text))
+        if block == "antiphon":
+            words = re.sub(r"\W", "", text).casefold()
+            # A bare "Ant." closes, even where the feed prints a different text from the opening.
+            if antiphon and (words == antiphon or re.fullmatch(r"Ant\.?", rubric(lines[0]))):
+                antiphon = ""
+            else:
+                out.append((block, text))  # said twice before the psalm, once after
+                antiphon = words
+        if block == "preces":
+            # The people's response is printed once, in italics; praying aloud it follows each intercession.
+            italic = "\n".join(spoken(line) for line in lines if spoken(line) and all(i for t, r, i in line if t.strip() and not r))
+            if italic and not response:
+                response = italic
+            elif response and any(rubric(line).startswith("—") for line in lines):
+                out.append((block, response))
+    return out
+
+
+def build(day: dict, date: str, hour: str = "laudes") -> dict:
+    masses = day.get("masses") or []
+    # The feed has served another day's data before; never voice the wrong day.
+    if not masses or any(m["date"] != date for m in masses):
+        raise ValueError(f"the feed did not confirm the date {date}")
+    parts = {p["title"]: p for p in day["memories"][0]["parts"]}
+    sections = []
+    for titles in HOURS[hour]:
+        title = next((t for t in titles if t in parts), None)
+        if title is None:
+            raise ValueError(f'the feed has no "{titles[0]}" for {date}')
+        html = "".join(v["text"] for v in sorted(parts[title]["verses"], key=lambda v: v["order"] or 0))
+        found = sections_from_html(html, title)
+        if title == "Laudes":
+            # The opening versicle is omitted when the Hour begins with the Invitatory.
+            found = [s for s in found if s[0] != "invocation"]
+        if not found:
+            raise ValueError(f'nothing readable in "{title}"; the feed layout may have changed')
+        sections += found
+    return {"date": date, "hour": hour, "sections": number(sections)}
+
+
+def number(blocks: list[tuple[str, str]]) -> list[dict]:
+    groups: list[tuple[str, list[str]]] = []
+    for kind, text in blocks:
+        repeated = kind == "antiphon" and bool(groups) and groups[-1][1] == [text]
+        if groups and kind == groups[-1][0] and (kind in GROUPED or repeated):
+            groups[-1][1].append(text)
+        else:
+            groups.append((kind, [text]))
+    sections = []
+    for n, (kind, texts) in enumerate(groups, 1):
+        pieces: list[tuple[str, int]] = []
+        for text in texts:
+            if kind in VERSED:
+                pointed = any(line.endswith("*") for line in text.split("\n"))
+                for verse in verses(text):
+                    *inner, last = halves(verse, pointed)
+                    pieces += [(half, HALF_PAUSE_MS) for half in inner] + [(last, VERSE_PAUSE_MS)]
+                pieces[-1] = (pieces[-1][0], STANZA_PAUSE_MS)
+            else:
+                pieces.append((text, STANZA_PAUSE_MS))
+        doxology_next = n < len(groups) and groups[n][0] == "doxology"
+        closing = BEFORE_DOXOLOGY_MS if doxology_next else LINKING_PAUSE_MS.get(kind, PART_PAUSE_MS)
+        pieces[-1] = (pieces[-1][0], closing)
+        for i, (text, pause) in enumerate(pieces, 1):
+            section = {"id": f"{n:02d}_{kind}" + (f"_{i}" if len(pieces) > 1 else ""),
+                       "type": kind, "voice": "cantor", "raw_text": text}
+            section["pause_after_ms"] = pause
+            sections.append(section)
+    return sections
+
+
+def fetch(date: str) -> dict:
+    request = urllib.request.Request(
+        API,
+        data=json.dumps({"query": QUERY, "variables": {"date": date}}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.load(response)["data"]["liturgyWithMemories"]
+
+
+def write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--date", required=True, help="YYYY-MM-DD")
+    parser.add_argument("--hour", choices=sorted(HOURS), default="laudes")
+    parser.add_argument("--output", type=Path, help="default: data/liturgy/<date>-<hour>.json")
+    args = parser.parse_args(argv)
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args.date):
+        parser.error("--date must be YYYY-MM-DD")
+    try:
+        data = build(fetch(args.date), args.date, args.hour)
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    output = args.output or Path(f"data/liturgy/{args.date}-{args.hour}.json")
+    write_json(output, data)
+    print(f"{len(data['sections'])} sections -> {output}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

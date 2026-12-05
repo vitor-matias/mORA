@@ -1,0 +1,77 @@
+name: Generate prayer audio
+
+# Laudes, Sexta and Vespers, read by fish.audio (scripts/audio) and kept in a
+# private Cloudflare R2 bucket. Sections already there are not requested again.
+# Nothing is published from here: this repository is public, and the rights to
+# the voice and the liturgical texts decide whether the bucket may be.
+#
+# Settings → Secrets and variables → Actions:
+#   secret   FISH_API_KEY
+#   secret   R2_ACCESS_KEY_ID        an R2 API token, Object Read & Write,
+#   secret   R2_SECRET_ACCESS_KEY    limited to this one bucket
+#   variable R2_ACCOUNT_ID
+#   variable R2_BUCKET
+#   variable FISH_VOICE_ID
+#   variable FISH_MODEL              optional; s3-pro-free (testing) unless set to s3-pro (paid)
+on:
+  schedule:
+    - cron: '15 1 * * *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'First day, YYYY-MM-DD (default: today in Lisbon)'
+        required: false
+        default: ''
+      days:
+        description: 'How many days (1-31)'
+        required: false
+        default: '1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prayer-audio
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Generate
+        env:
+          FISH_API_KEY: ${{ secrets.FISH_API_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          FISH_VOICE_ID: ${{ vars.FISH_VOICE_ID }}
+          # Never default to the paid model: an unattended job must not spend unasked.
+          FISH_MODEL: ${{ vars.FISH_MODEL || 's3-pro-free' }}
+          # Through env, never interpolated into `run`, so an input cannot execute as shell.
+          DATE: ${{ inputs.date }}
+          DAYS: ${{ inputs.days || '1' }}
+        run: |
+          # Without the bucket the audio would be paid for and then thrown away with the runner.
+          for name in FISH_API_KEY FISH_VOICE_ID R2_BUCKET R2_ACCOUNT_ID AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set; see the settings listed at the top of this workflow."
+              exit 1
+            fi
+          done
+          args=(--days "$DAYS")
+          if [ -n "$DATE" ]; then args+=(--date "$DATE"); fi
+          # A second pass picks up only what the first one failed to produce.
+          python scripts/audio/daily.py "${args[@]}" || { sleep 60; python scripts/audio/daily.py "${args[@]}"; }

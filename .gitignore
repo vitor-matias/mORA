@@ -38,3 +38,12 @@ tools/.cache
 
 # wrangler local state
 .wrangler
+
+# TTS audio pipeline (scripts/audio): generated output, and any local model weights
+/models/
+public/audio/
+public/manifests/
+__pycache__/
+
+# fetched liturgical text for the audio pipeline (copyrighted, never commit)
+data/liturgy/

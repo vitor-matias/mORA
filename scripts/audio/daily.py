@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Prepare and synthesize Laudes, Sexta and Vespers, for today or a run of days.
+
+Each Hour is also joined into public/audio/hours/<date>-<hour>.mp3.
+
+    uv run --no-project --env-file scripts/audio/fish.env.local python scripts/audio/daily.py --days 3
+
+Rerunning is safe: audio that already exists in public/audio is not requested again.
+With R2_BUCKET set (see r2.py), existing audio is fetched from the bucket first and new audio saved to it.
+"""
+
+import argparse
+import subprocess
+import sys
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import r2
+from from_liturgy import HOURS, build, fetch, write_json
+from generate_audio import REPO_ROOT, generate
+from join import join
+from synthesizer import render
+
+ERRORS = (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.CalledProcessError)
+
+
+def run(day: str, hours, dry_run: bool, root: Path = REPO_ROOT) -> list[str]:
+    """Return one line per failed Hour; a failure does not stop the others."""
+    try:
+        liturgy = fetch(day)
+    except ERRORS as error:
+        return [f"{day}: could not fetch ({error})"]
+    failures = []
+    for hour in hours:
+        try:
+            data = build(liturgy, day, hour)
+            write_json(root / "data" / "liturgy" / f"{day}-{hour}.json", data)
+            pieces = root / "public" / "audio" / "pt-pt"
+            if r2.enabled() and not dry_run:
+                planned, _ = generate(data, render, pieces, dry_run=True)
+                r2.pull([track["hash"] for track in planned["tracks"]], root / "public")
+            try:
+                manifest, synthesized = generate(data, render, pieces, dry_run=dry_run)
+            finally:
+                # Also after a failure: what was synthesized has been paid for.
+                if r2.enabled() and not dry_run:
+                    r2.push(root / "public")
+            if dry_run:
+                unique = {s["raw_text"] for s in data["sections"]}
+                print(f"{day} {hour}: {len(data['sections'])} sections, {len(unique)} different, "
+                      f"{sum(len(t.encode()) for t in unique)} bytes")
+            else:
+                write_json(root / "public" / "manifests" / f"{day}-{hour}.json", manifest)
+                join(manifest, root / "public" / "audio" / "hours" / f"{day}-{hour}.mp3", root / "public")
+                if r2.enabled():
+                    r2.push(root / "public")
+                print(f"{day} {hour}: {synthesized} synthesized, {len(manifest['tracks']) - synthesized} reused", flush=True)
+        except ERRORS as error:
+            failures.append(f"{day} {hour}: {error}")
+    return failures
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--date", type=date.fromisoformat, help="first day, YYYY-MM-DD (default: today in Lisbon)")
+    parser.add_argument("--days", type=int, default=1, choices=range(1, 32), metavar="1-31")
+    parser.add_argument("--hours", nargs="+", choices=list(HOURS), default=list(HOURS))
+    parser.add_argument("--dry-run", action="store_true", help="prepare the text and show sizes; sends nothing to fish.audio")
+    args = parser.parse_args(argv)
+    first = args.date or datetime.now(ZoneInfo("Europe/Lisbon")).date()
+    failures = []
+    for offset in range(args.days):
+        failures += run((first + timedelta(days=offset)).isoformat(), args.hours, args.dry_run)
+    for failure in failures:
+        print(f"error: {failure}", file=sys.stderr)
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
