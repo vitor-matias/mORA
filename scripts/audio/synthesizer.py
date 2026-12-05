@@ -105,7 +105,10 @@ def send(request: urllib.request.Request) -> bytes:
             with urllib.request.urlopen(request, timeout=300) as response:
                 return response.read()
         except urllib.error.HTTPError as error:
-            detail = error.read().decode("utf-8", "replace")[:500]
+            try:
+                detail = error.read().decode("utf-8", "replace")[:500]
+            except (OSError, http.client.HTTPException):  # body cut off; the status still decides
+                detail = ""
             failure = f"Fish Audio returned {error.code}: {detail}"
             if error.code not in RETRY_STATUS:
                 break

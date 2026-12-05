@@ -1,3 +1,4 @@
+import http.client
 import io
 import json
 import sys
@@ -161,3 +162,22 @@ def test_lasting_failures_are_reported(monkeypatch, outcomes, waited):
     with pytest.raises(OSError, match=f"returned {outcomes[0]}"):
         synthesizer.send(REQUEST)
     assert waits == waited and left == []
+
+
+@pytest.mark.parametrize("cut_off", [ConnectionResetError(), TimeoutError(), http.client.IncompleteRead(b"")])
+def test_a_cut_off_error_body_is_still_retried(monkeypatch, cut_off):
+    class Body(io.BytesIO):
+        def read(self, *args):
+            raise cut_off
+
+    left = [urllib.error.HTTPError(REQUEST.full_url, 502, "x", {}, Body()), b"pcm"]
+
+    def urlopen(request, timeout):
+        outcome = left.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return io.BytesIO(outcome)
+
+    monkeypatch.setattr(synthesizer.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(synthesizer.time, "sleep", lambda seconds: None)
+    assert synthesizer.send(REQUEST) == b"pcm"
