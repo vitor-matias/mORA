@@ -2,6 +2,7 @@
 """Prepare and synthesize Laudes, Sexta and Vespers, for today or a run of days.
 
 Each Hour is also joined into public/audio/hours/<date>-<hour>.mp3.
+With a bucket, audio older than r2.KEEP_DAYS is then deleted from it.
 
     uv run --no-project --env-file scripts/audio/fish.env.local python scripts/audio/daily.py --days 3
 
@@ -61,6 +62,17 @@ def run(day: str, hours, dry_run: bool, root: Path = REPO_ROOT) -> list[str]:
     return failures
 
 
+def clean_up(today: date) -> list[str]:
+    try:
+        deleted, left = r2.prune(today)
+    except ERRORS as error:
+        return [f"clean-up: {error}"]
+    print(f"clean-up: {deleted} old objects deleted, {left / 10**9:.2f} GB in the bucket")
+    if left > r2.SIZE_LIMIT:
+        return [f"clean-up: the bucket holds {left / 10**9:.1f} GB, close to the free 10 GB; lower r2.KEEP_DAYS"]
+    return []
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--date", type=date.fromisoformat, help="first day, YYYY-MM-DD (default: today in Lisbon)")
@@ -68,10 +80,13 @@ def main(argv=None) -> int:
     parser.add_argument("--hours", nargs="+", choices=list(HOURS), default=list(HOURS))
     parser.add_argument("--dry-run", action="store_true", help="prepare the text and show sizes; sends nothing to fish.audio")
     args = parser.parse_args(argv)
-    first = args.date or datetime.now(ZoneInfo("Europe/Lisbon")).date()
+    today = datetime.now(ZoneInfo("Europe/Lisbon")).date()
+    first = args.date or today
     failures = []
     for offset in range(args.days):
         failures += run((first + timedelta(days=offset)).isoformat(), args.hours, args.dry_run)
+    if r2.enabled() and not args.dry_run:
+        failures += clean_up(today)
     for failure in failures:
         print(f"error: {failure}", file=sys.stderr)
     return 1 if failures else 0

@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -204,7 +205,7 @@ def test_the_command_targets_r2_and_refuses_a_bad_account(monkeypatch, tmp_path)
     monkeypatch.setenv("R2_BUCKET", "audio")
     monkeypatch.setenv("R2_ACCOUNT_ID", "a" * 32)
     ran = []
-    monkeypatch.setattr(r2.subprocess, "run", lambda command, **kw: ran.append(command))
+    monkeypatch.setattr(r2.subprocess, "run", lambda command, **kw: ran.append(command) or subprocess.CompletedProcess(command, 0, ""))
     r2.pull(["abc", "abc"], tmp_path)
     assert ran[0][:4] == ["aws", "s3", "sync", "s3://audio/audio/pt-pt"]
     assert f"https://{'a' * 32}.r2.cloudflarestorage.com" in ran[0] and ran[0].count("abc.*") == 1
@@ -227,7 +228,7 @@ def test_only_content_addressed_pieces_may_be_skipped_on_upload(monkeypatch, tmp
     monkeypatch.setenv("R2_BUCKET", "audio")
     monkeypatch.setenv("R2_ACCOUNT_ID", "a" * 32)
     ran = []
-    monkeypatch.setattr(r2.subprocess, "run", lambda command, **kw: ran.append(command))
+    monkeypatch.setattr(r2.subprocess, "run", lambda command, **kw: ran.append(command) or subprocess.CompletedProcess(command, 0, ""))
     for folder in ("audio/pt-pt", "audio/hours", "manifests"):
         (tmp_path / folder).mkdir(parents=True)
     r2.push(tmp_path)
@@ -236,3 +237,44 @@ def test_only_content_addressed_pieces_may_be_skipped_on_upload(monkeypatch, tmp
         assert command[2] == ("sync" if piece else "cp")
         assert ("--size-only" in command) == piece and ("--recursive" in command) != piece
     assert len(ran) == 4
+
+
+OLD, NEW = datetime(2026, 10, 1, tzinfo=timezone.utc), datetime(2026, 12, 4, tzinfo=timezone.utc)
+
+
+def test_expired_takes_only_old_recordings_and_unused_pieces():
+    used, unused, fresh = "a" * 16, "b" * 16, "c" * 16
+    objects = [
+        ("audio/hours/2026-10-30-laudes.mp3", OLD), ("manifests/2026-10-30-laudes.json", OLD),
+        ("audio/hours/2026-10-31-laudes.mp3", OLD), ("manifests/2026-12-20-sexta.json", NEW),
+        (f"audio/pt-pt/{used}.opus", OLD), (f"audio/pt-pt/{unused}.mp3", OLD), (f"audio/pt-pt/{fresh}.mp3", NEW),
+        ("something-else/2020-01-01.mp3", OLD), ("audio/pt-pt/notes.txt", OLD),
+    ]
+    assert r2.expired(objects, {used}, date(2026, 12, 5)) == [
+        "audio/hours/2026-10-30-laudes.mp3", "manifests/2026-10-30-laudes.json", f"audio/pt-pt/{unused}.mp3",
+    ]
+    assert all("pt-pt" not in key for key in r2.expired(objects, set(), date(2026, 12, 5)))
+
+
+@pytest.mark.parametrize("manifest, deletes", [('{"tracks": [{"hash": "aaaaaaaaaaaaaaaa"}]}', 1), ("{broken", 0)])
+def test_prune_deletes_nothing_when_a_manifest_is_unreadable(monkeypatch, manifest, deletes):
+    monkeypatch.setenv("R2_BUCKET", "audio")
+    deleted = []
+
+    def aws(*arguments):
+        if arguments[1] == "list-objects-v2":
+            return json.dumps([["audio/pt-pt/" + "b" * 16 + ".mp3", 5, "2026-10-01T00:00:00.000Z"],
+                               ["manifests/2026-12-05-laudes.json", 7, "2026-12-05T00:00:00+00:00"]])
+        if arguments[1] == "sync":
+            (Path(arguments[3]) / "2026-12-05-laudes.json").write_text(manifest)
+        if arguments[1] == "delete-objects":
+            deleted.append(arguments)
+        return ""
+
+    monkeypatch.setattr(r2, "_aws", aws)
+    if deletes:
+        assert r2.prune(date(2026, 12, 5)) == (1, 7)
+    else:
+        with pytest.raises(ValueError):
+            r2.prune(date(2026, 12, 5))
+    assert len(deleted) == deletes

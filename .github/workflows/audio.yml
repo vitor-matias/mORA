@@ -2,6 +2,7 @@ name: Generate prayer audio
 
 # Laudes, Sexta and Vespers, read by fish.audio (scripts/audio) and kept in a
 # private Cloudflare R2 bucket. Sections already there are not requested again.
+# Each run deletes recordings older than 35 days, to stay within the free 10 GB.
 # Nothing is published from here: this repository is public, and the rights to
 # the voice and the liturgical texts decide whether the bucket may be.
 #
