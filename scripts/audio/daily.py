@@ -41,12 +41,20 @@ def run(day: str, hours, dry_run: bool, root: Path = REPO_ROOT) -> list[str]:
             if r2.enabled() and not dry_run:
                 planned, _ = generate(data, render, pieces, dry_run=True)
                 r2.pull([track["hash"] for track in planned["tracks"]], root / "public")
+
+            def render_and_save(text, voice, targets):
+                render(text, voice, targets)
+                # At once: a job cancelled at its time limit gets no chance to upload later.
+                if r2.enabled():
+                    for target in targets:
+                        r2.push_file(target, root / "public")
+
             try:
-                manifest, synthesized = generate(data, render, pieces, dry_run=dry_run)
+                manifest, synthesized = generate(data, render_and_save, pieces, dry_run=dry_run)
             finally:
-                # Also after a failure: what was synthesized has been paid for.
+                # Catches a piece whose own upload failed; what was synthesized has been paid for.
                 if r2.enabled() and not dry_run:
-                    r2.push(root / "public")
+                    r2.push_pieces(root / "public")
             if dry_run:
                 unique = {s["raw_text"] for s in data["sections"]}
                 print(f"{day} {hour}: {len(data['sections'])} sections, {len(unique)} different, "
@@ -55,7 +63,7 @@ def run(day: str, hours, dry_run: bool, root: Path = REPO_ROOT) -> list[str]:
                 write_json(root / "public" / "manifests" / f"{day}-{hour}.json", manifest)
                 join(manifest, root / "public" / "audio" / "hours" / f"{day}-{hour}.mp3", root / "public")
                 if r2.enabled():
-                    r2.push(root / "public")
+                    r2.push_hour(root / "public", f"{day}-{hour}")
                 print(f"{day} {hour}: {synthesized} synthesized, {len(manifest['tracks']) - synthesized} reused", flush=True)
         except ERRORS as error:
             failures.append(f"{day} {hour}: {error}")

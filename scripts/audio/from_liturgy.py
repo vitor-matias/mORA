@@ -158,7 +158,7 @@ def sections_from_html(html: str, part: str) -> list[tuple[str, str]]:
     kind = "invitatory" if part == "Invitatório" else "text"
     skipping = False
     response = ""
-    antiphon = ""  # the one opened before the current psalm and not yet repeated after it
+    antiphon = number_open = ""  # the one opened before the current psalm and not yet repeated after it
     for tag, lines in parser.blocks:
         whole = " ".join("".join(t for line in lines for t, _, _ in line).split())
         if tag == "h3":
@@ -191,16 +191,19 @@ def sections_from_html(html: str, part: str) -> list[tuple[str, str]]:
         elif text.startswith("Glória ao Pai e ao Filho") and re.search(r"(?i)como era|ao Deus que é", text):
             block = "doxology"  # its own section, so it is synthesized once and reused
         else:
-            block = "psalm" if kind == "invitatory" and len(lines) > 2 and not rubric(first) else kind
+            # The Invitatory has no headings: only its versicle dialogue starts with a marker.
+            block = "psalm" if kind == "invitatory" and not rubric(first) else kind
         out.append((block, text))
         if block == "antiphon":
             words = re.sub(r"\W", "", text).casefold()
-            # A bare "Ant." closes, even where the feed prints a different text from the opening.
-            if antiphon and (words == antiphon or re.fullmatch(r"Ant\.?", rubric(lines[0]))):
+            digits = re.sub(r"\D", "", rubric(lines[0]))
+            # A bare "Ant." closes, even where the feed prints a different text from the opening;
+            # a differently numbered one opens a new pair, even where the text is the same.
+            if antiphon and (re.fullmatch(r"Ant\.?", rubric(lines[0])) or (words == antiphon and digits == number_open)):
                 antiphon = ""
             else:
                 out.append((block, text))  # said twice before the psalm, once after
-                antiphon = words
+                antiphon, number_open = words, digits
         if block == "preces":
             # The people's response is printed once, in italics; praying aloud it follows each intercession.
             italic = "\n".join(spoken(line) for line in lines if spoken(line) and all(i for t, r, i in line if t.strip() and not r))

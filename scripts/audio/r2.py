@@ -21,13 +21,7 @@ ORPHAN_DAYS = 7
 SIZE_LIMIT = 9 * 10**9
 DATED = re.compile(r"(?:audio/hours|manifests)/(\d{4}-\d{2}-\d{2})-[a-z]+\.(?:mp3|json)")
 PIECE = re.compile(r"audio/pt-pt/([0-9a-f]{16})\.(?:opus|mp3)")
-# folder under public/ -> (extension, content type). Nothing else, and never data/liturgy, is uploaded.
-UPLOADS = (
-    (PIECES, "opus", "audio/ogg"),
-    (PIECES, "mp3", "audio/mpeg"),
-    ("audio/hours", "mp3", "audio/mpeg"),
-    ("manifests", "json", "application/json"),
-)
+CONTENT_TYPES = {".opus": "audio/ogg", ".mp3": "audio/mpeg", ".json": "application/json"}
 
 
 def enabled() -> bool:
@@ -66,16 +60,25 @@ def pull(hashes: list[str], public: Path) -> None:
         _s3("sync", _remote(PIECES), str(public / PIECES), "--exclude", "*", *include)
 
 
-def push(public: Path) -> None:
-    for folder, extension, content_type in UPLOADS:
-        if not (public / folder).is_dir():
-            continue
-        # A piece's name is a hash of its content, so one already there need not be sent again. Manifests
-        # and joined Hours keep their name when they change, often at the same size: always send those.
-        verb, how = ("sync", "--size-only") if folder == PIECES else ("cp", "--recursive")
+def push_file(path: Path, public: Path) -> None:
+    """Upload one file under public/, replacing whatever has its name. Never called on data/liturgy."""
+    _s3("cp", str(path), _remote(path.relative_to(public).as_posix()), "--content-type", CONTENT_TYPES[path.suffix])
+
+
+def push_pieces(public: Path) -> None:
+    """Send any piece the bucket lacks. A piece's name is a hash of its content, so same size means same file."""
+    if not (public / PIECES).is_dir():
+        return
+    for suffix in (".opus", ".mp3"):
         # .part files are half-written audio.
-        _s3(verb, str(public / folder), _remote(folder), "--exclude", "*", "--include", f"*.{extension}",
-            "--exclude", "*.part.*", "--content-type", content_type, how)
+        _s3("sync", str(public / PIECES), _remote(PIECES), "--exclude", "*", "--include", f"*{suffix}",
+            "--exclude", "*.part.*", "--content-type", CONTENT_TYPES[suffix], "--size-only")
+
+
+def push_hour(public: Path, name: str) -> None:
+    """The joined recording and then the manifest of one finished Hour, even if their size is unchanged."""
+    push_file(public / "audio" / "hours" / f"{name}.mp3", public)
+    push_file(public / "manifests" / f"{name}.json", public)
 
 
 def expired(objects: list[tuple[str, datetime]], referenced: set[str], today: date) -> list[str]:

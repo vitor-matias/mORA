@@ -189,6 +189,7 @@ def test_bucket_is_read_before_and_written_even_after_a_failure(bucket, monkeypa
     sources = [source for source, _, _ in bucket]
     assert sources[0] == "s3://audio/audio/pt-pt"  # pulled first
     assert str(tmp_path / "public" / "audio" / "pt-pt") in sources[1:]  # then pushed
+    assert any(source.endswith(".opus") for source in sources)  # the piece that did succeed, at once
     assert not any("data" in source.split("/")[-2:] for source in sources)
 
 
@@ -226,19 +227,25 @@ def test_pauses_between_parts():
     assert list(last.values()) == [("antiphon", 1500), ("psalm", 1500), ("doxology", 1800), ("antiphon", 1500), ("prayer", 2500)]
 
 
-def test_only_content_addressed_pieces_may_be_skipped_on_upload(monkeypatch, tmp_path):
-    monkeypatch.setenv("R2_BUCKET", "audio")
-    monkeypatch.setenv("R2_ACCOUNT_ID", "a" * 32)
-    ran = []
-    monkeypatch.setattr(r2.subprocess, "run", lambda command, **kw: ran.append(command) or subprocess.CompletedProcess(command, 0, ""))
-    for folder in ("audio/pt-pt", "audio/hours", "manifests"):
-        (tmp_path / folder).mkdir(parents=True)
-    r2.push(tmp_path)
-    for command in ran:
-        piece = command[3].endswith("pt-pt")
-        assert command[2] == ("sync" if piece else "cp")
-        assert ("--size-only" in command) == piece and ("--recursive" in command) != piece
-    assert len(ran) == 4
+def test_each_piece_is_saved_at_once_and_only_the_finished_hour_after(bucket, monkeypatch, tmp_path):
+    sent = []
+    monkeypatch.setattr(r2, "_s3", lambda verb, source, destination, *options: sent.append((verb, destination, options)))
+
+    def tone(text, voice, targets):
+        # the earlier piece is already in the bucket before this one is made
+        assert not made or sum(verb == "cp" for verb, _, _ in sent) == 2 * len(made)
+        made.append(text)
+        for target in targets:
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=0.1", str(target)], check=True)
+
+    made: list = []
+    monkeypatch.setattr(daily, "render", tone)
+    assert daily.run("2026-12-05", ["laudes"], dry_run=False, root=tmp_path) == []
+    assert [d for verb, d, _ in sent[-2:]] == [
+        "s3://audio/audio/hours/2026-12-05-laudes.mp3", "s3://audio/manifests/2026-12-05-laudes.json"]
+    uploads = [(verb, d, options) for verb, d, options in sent if d.startswith("s3://")]  # the rest are pulls
+    assert all(("--size-only" in options) == (verb == "sync") for verb, _, options in uploads)
+    assert all(d == "s3://audio/audio/pt-pt" for verb, d, _ in uploads if verb == "sync")
 
 
 OLD, NEW = datetime(2026, 10, 1, tzinfo=timezone.utc), datetime(2026, 12, 4, tzinfo=timezone.utc)
@@ -296,3 +303,14 @@ def test_a_feed_without_data_fails_that_day_only(monkeypatch, tmp_path, body):
     monkeypatch.setattr(from_liturgy.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(body.encode()))
     failures = daily.run("2026-12-05", ["laudes"], dry_run=True, root=tmp_path)
     assert len(failures) == 1 and "no liturgy" in failures[0]
+
+
+def test_two_line_pointed_invitatory_verse_is_a_psalm():
+    html = f"<p>{RED('V.')} Abri.<br />{RED('R.')} E louvará.</p><p>um *<br />dois.</p>"
+    assert [k for k, _ in sections_from_html(html, "Invitatório")] == ["invitatory", "psalm"]
+
+
+def test_a_new_numbered_antiphon_with_the_same_text_opens_a_new_pair():
+    html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 1')} Um.</p><p>a *<br />b.</p>"
+            f"<p>{RED('Ant. 2')} Um.</p><p>c *<br />d.</p><p>{RED('Ant.')} Um.</p>")
+    assert [t for _, t in sections_from_html(html, "Laudes")] == ["Um.", "Um.", "a *\nb.", "Um.", "Um.", "c *\nd.", "Um."]
