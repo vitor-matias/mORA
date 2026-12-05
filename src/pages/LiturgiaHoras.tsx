@@ -17,6 +17,8 @@ import { saintsForDay, hasRenderableOffice, assembleHour, complementSeries, psal
 import type { ProprioEntry } from "@/lib/breviary/proprio";
 import type { ComumDoc } from "@/lib/breviary/comum";
 import { ApiHtml, BreviaryBlocks } from "@/components/BreviaryBlocks";
+import { HourAudio } from "@/components/HourAudio";
+import { hourAudioUrl } from "@/lib/hourAudio";
 import type { AssembledSection } from "@/lib/breviary/assemble";
 
 // "Salmos e cântico do Domingo I." at the commons' Laudes points at Sunday
@@ -560,6 +562,9 @@ export default function LiturgiaHoras() {
     }, [assembledBase, complement, useComplement, complementDoc]);
 
     const altActive = altOffice !== null;
+    // The recording reads the day's office, so a saint's or the Defuntos' office has none.
+    const audioSrc = altActive ? null
+        : hourAudioUrl(import.meta.env.VITE_AUDIO_BASE_URL, selectedDateStr, activeHour, activeSubHour);
 
     // Hands-free scrolling through the hour, same as the Missa page. The key
     // covers everything that changes the page height, so `atPageEnd` is
@@ -851,6 +856,14 @@ export default function LiturgiaHoras() {
                                         Se já rezaste outra Hora Intermédia hoje com a salmodia própria, reza esta com a complementar.
                                     </p>
                                 </div>
+                            )}
+
+                            {audioSrc && (
+                                <HourAudio
+                                    key={audioSrc}
+                                    src={audioSrc}
+                                    label={activeHour === 'intermedia' ? 'Sexta' : selectedMoment?.label ?? ''}
+                                />
                             )}
 
                             {/* Content */}

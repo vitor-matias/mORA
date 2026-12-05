@@ -1,0 +1,127 @@
+import io
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import synthesizer  # noqa: E402
+from generate_audio import generate, main  # noqa: E402
+from normalize import DOXOLOGY, content_hash, normalize_pt_liturgy, split_into_breath_chunks  # noqa: E402
+
+HOUR = {
+    "date": "2026-12-05",
+    "hour": "laudes",
+    "sections": [
+        {"id": "v1", "type": "versicle", "voice": "cantor",
+         "raw_text": "℣. Abri, Senhor, os meus lábios. ℟. E a minha boca anunciará o vosso louvor."},
+        {"id": "s1", "type": "psalm", "raw_text": "Vinde, * aclamemos. Glória ao Pai..."},
+    ],
+}
+
+
+@pytest.mark.parametrize("raw, expected", [
+    (HOUR["sections"][0]["raw_text"], "Abri, Senhor, os meus lábios. E a minha boca anunciará o vosso louvor."),
+    ("V. Abri os meus lábios. R. E a minha boca.", "Abri os meus lábios. E a minha boca."),
+    ("Ant. Vinde, adoremos.", "Vinde, adoremos."),
+    ("Ant. 2 Louvai † o Senhor ‡", "Louvai o Senhor"),
+    ("Sl 94 (95)\nVinde", "Vinde"),
+    ("no Senhor, * aclamemos", "no Senhor... aclamemos"),
+    ("Quem é? * Sou eu", "Quem é?... Sou eu"),
+    ("Glória ao Pai...", DOXOLOGY),
+    ("Glória ao Pai…", DOXOLOGY),
+    ("[De pé] Rezemos (T. P. Aleluia).\n\n  Ámen", "Rezemos. Ámen"),
+    ("Diz-nos:  salvai-me à, á â ã ç é ê í ó ô õ ú", "Diz-nos: salvai-me à, á â ã ç é ê í ó ô õ ú"),
+])
+def test_normalize(raw, expected):
+    assert normalize_pt_liturgy(raw) == expected
+
+
+@pytest.mark.parametrize("text", [
+    "Louvai o Senhor. " * 40,
+    "louvai o Senhor, " * 40,
+    "louvai " * 100,
+])
+def test_chunks_stay_under_limit_and_lose_nothing(text):
+    chunks = split_into_breath_chunks(text)
+    assert max(map(len, chunks)) <= 200
+    assert " ".join(chunks).split() == text.split()
+
+
+def test_hash_is_deterministic_and_per_voice():
+    assert content_hash("cantor", "Ámen.") == content_hash("cantor", "Ámen.")
+    assert content_hash("cantor", "Ámen.") != content_hash("assembly", "Ámen.")
+    assert content_hash("cantor", "Ámen.") == "b91f4ffeb84fa6a6"  # pinned: a new key re-synthesizes everything
+
+
+def fake_render(text, voice, targets):
+    for target in targets:
+        target.write_bytes(b"x")
+
+
+def test_second_run_synthesizes_nothing(tmp_path):
+    first, count = generate(HOUR, fake_render, tmp_path)
+    assert count == 2
+    second, count = generate(HOUR, lambda *_: pytest.fail("cache miss"), tmp_path)
+    assert count == 0 and second == first
+    assert [t["pause_after_ms"] for t in first["tracks"]] == [800, 1500]
+
+
+def test_half_written_cache_is_regenerated(tmp_path):
+    manifest, _ = generate(HOUR, fake_render, tmp_path)
+    (tmp_path / f"{manifest['tracks'][0]['hash']}.mp3").unlink()
+    assert generate(HOUR, fake_render, tmp_path)[1] == 1
+
+
+def test_request_and_encoding(tmp_path, monkeypatch):
+    monkeypatch.setenv("FISH_API_KEY", "test-key")
+    monkeypatch.setenv("FISH_VOICE_ID", "abc123")
+    monkeypatch.delenv("FISH_MODEL", raising=False)
+    sent = []
+
+    def fake_urlopen(request, timeout):
+        sent.append(request)
+        return io.BytesIO(b"\x00\x00" * 24000)
+
+    monkeypatch.setattr(synthesizer.urllib.request, "urlopen", fake_urlopen)
+    manifest, count = generate(HOUR, synthesizer.render, tmp_path)
+    assert count == len(sent) == 2
+    assert sent[0].full_url == "https://api.fish.audio/v1/tts"
+    assert sent[0].get_header("Authorization") == "Bearer test-key"
+    assert sent[0].get_header("Model") == "s3-pro"
+    body = json.loads(sent[0].data)
+    assert (body["reference_id"], body["format"], body["sample_rate"]) == ("abc123", "pcm", 24000)
+    assert (body["prosody"]["speed"], body["temperature"]) == (0.9, 0.5)
+    assert sorted(p.suffix for p in tmp_path.iterdir()) == [".mp3", ".mp3", ".opus", ".opus"]
+    monkeypatch.setenv("FISH_VOICE_ID", "other456")
+    assert generate(HOUR, synthesizer.render, tmp_path)[1] == 2  # a new voice is not a cache hit
+
+
+@pytest.mark.parametrize("name, value", [("FISH_API_KEY", ""), ("FISH_VOICE_ID", "../x"), ("FISH_MODEL", "s3-pro-fre")])
+def test_missing_or_bad_settings_send_nothing(name, value, tmp_path, monkeypatch):
+    monkeypatch.setenv("FISH_API_KEY", "test-key")
+    monkeypatch.setenv("FISH_VOICE_ID", "abc123")
+    monkeypatch.setenv(name, value)
+    monkeypatch.setattr(synthesizer.urllib.request, "urlopen", lambda *a, **k: pytest.fail("sent"))
+    with pytest.raises(ValueError):
+        generate(HOUR, synthesizer.render, tmp_path)
+
+
+def test_dry_run_prints_manifest_without_writing(tmp_path, capsys):
+    source = tmp_path / "hour.json"
+    source.write_text(json.dumps(HOUR), encoding="utf-8")
+    assert main(["--input", str(source), "--dry-run"]) == 0
+    assert len(json.loads(capsys.readouterr().out)["tracks"]) == 2
+    assert list(tmp_path.iterdir()) == [source]
+
+
+@pytest.mark.parametrize("bad", [
+    [], {}, {**HOUR, "date": "today"}, {**HOUR, "sections": []},
+    {**HOUR, "sections": [HOUR["sections"][0]] * 2},
+    {**HOUR, "sections": [{**HOUR["sections"][0], "voice": "../x"}]},
+])
+def test_invalid_input_is_rejected(bad, tmp_path):
+    with pytest.raises(ValueError):
+        generate(bad, fake_render, tmp_path)
