@@ -11,11 +11,14 @@ Settings:
     FISH_MODEL              optional; s3-pro (default, paid) or s3-pro-free (testing only)
 """
 
+import http.client
 import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import wave
@@ -28,6 +31,9 @@ API = "https://api.fish.audio/v1/tts"
 MODELS = ("s3-pro", "s3-pro-free")
 MAX_REQUEST_CHARS = 5000
 SAMPLE_RATE = 24000
+# Hundreds of requests make an Hour, and one passing gateway timeout must not sink it.
+RETRY_STATUS = {429, 500, 502, 503, 504}
+RETRY_DELAYS = (5, 20, 60, 120)
 # Calm delivery for prayer: a little slower than normal and less expressive than the 0.7 default.
 SPEED = 0.9
 TEMPERATURE = 0.5
@@ -89,12 +95,27 @@ def request_speech(text: str, voice: str) -> bytes:
         data=json.dumps(body).encode("utf-8"),
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "model": model()},
     )
-    try:
-        with urllib.request.urlopen(request, timeout=300) as response:
-            return response.read()
-    except urllib.error.HTTPError as error:
-        detail = error.read().decode("utf-8", "replace")[:500]
-        raise OSError(f"Fish Audio returned {error.code}: {detail}") from None
+    return send(request)
+
+
+def send(request: urllib.request.Request) -> bytes:
+    """Make the request, waiting and trying again while the failure looks passing."""
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            with urllib.request.urlopen(request, timeout=300) as response:
+                return response.read()
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode("utf-8", "replace")[:500]
+            failure = f"Fish Audio returned {error.code}: {detail}"
+            if error.code not in RETRY_STATUS:
+                break
+        except (OSError, http.client.HTTPException) as error:  # no connection, timeout, cut-off answer
+            failure = f"Fish Audio could not be reached: {error}"
+        if delay is None:
+            break
+        print(f"{failure} (retrying in {delay} s)", file=sys.stderr, flush=True)
+        time.sleep(delay)
+    raise OSError(failure)
 
 
 def render(text: str, voice: str, targets: list[Path]) -> None:
