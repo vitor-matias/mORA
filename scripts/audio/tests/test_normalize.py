@@ -1,6 +1,9 @@
+import http.client
 import io
 import json
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -125,3 +128,56 @@ def test_dry_run_prints_manifest_without_writing(tmp_path, capsys):
 def test_invalid_input_is_rejected(bad, tmp_path):
     with pytest.raises(ValueError):
         generate(bad, fake_render, tmp_path)
+
+
+def answers(monkeypatch, *outcomes):
+    """Make urlopen yield these in turn: an HTTP status, an exception, or bytes."""
+    left, waits = list(outcomes), []
+
+    def urlopen(request, timeout):
+        outcome = left.pop(0)
+        if isinstance(outcome, int):
+            raise urllib.error.HTTPError(request.full_url, outcome, "x", {}, io.BytesIO(b"error code"))
+        if isinstance(outcome, Exception):
+            raise outcome
+        return io.BytesIO(outcome)
+
+    monkeypatch.setattr(synthesizer.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(synthesizer.time, "sleep", waits.append)
+    return left, waits
+
+
+REQUEST = urllib.request.Request("https://api.fish.audio/v1/tts")
+
+
+def test_passing_failures_are_retried(monkeypatch):
+    left, waits = answers(monkeypatch, 504, TimeoutError(), 429, b"pcm")
+    assert synthesizer.send(REQUEST) == b"pcm"
+    assert waits == [5, 20, 60] and left == []
+
+
+@pytest.mark.parametrize("outcomes, waited", [((401,), []), ((504,) * 5, [5, 20, 60, 120])])
+def test_lasting_failures_are_reported(monkeypatch, outcomes, waited):
+    left, waits = answers(monkeypatch, *outcomes)
+    with pytest.raises(OSError, match=f"returned {outcomes[0]}"):
+        synthesizer.send(REQUEST)
+    assert waits == waited and left == []
+
+
+@pytest.mark.parametrize("cut_off", [ConnectionResetError(), TimeoutError(), http.client.IncompleteRead(b"")])
+def test_a_cut_off_error_body_is_still_retried(monkeypatch, cut_off):
+    class Body(io.BytesIO):
+        def read(self, *args):
+            raise cut_off
+
+    left = [urllib.error.HTTPError(REQUEST.full_url, 502, "x", {}, Body()), b"pcm"]
+
+    def urlopen(request, timeout):
+        outcome = left.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return io.BytesIO(outcome)
+
+    monkeypatch.setattr(synthesizer.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(synthesizer.time, "sleep", lambda seconds: None)
+    assert synthesizer.send(REQUEST) == b"pcm"
