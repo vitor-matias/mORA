@@ -333,3 +333,17 @@ def test_joining_copies_the_speech_instead_of_encoding_it_again(monkeypatch, tmp
     length = float(real(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                          str(tmp_path / "out" / "joined.mp3")], capture_output=True, text=True, check=True).stdout)
     assert 1.8 < length < 2.4
+
+
+def test_join_works_from_a_relative_path_and_with_a_zero_pause(monkeypatch, tmp_path):
+    import join as joiner
+
+    for name in ("a", "b"):
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=0.3",
+                        "-c:a", "libmp3lame", "-b:a", "64k", str(tmp_path / f"{name}.mp3")], check=True)
+    manifest = {"tracks": [{"audio_mp3": "/a.mp3", "pause_after_ms": 0}, {"audio_mp3": "/b.mp3", "pause_after_ms": 500}]}
+    monkeypatch.chdir(tmp_path)  # so the output's folder, and the temporary one in it, are relative
+    joiner.join(manifest, Path("out/joined.mp3"), tmp_path)
+    length = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                   "out/joined.mp3"], capture_output=True, text=True, check=True).stdout)
+    assert 1.0 < length < 1.4

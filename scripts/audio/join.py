@@ -36,8 +36,11 @@ def join(manifest: dict, output: Path, public: Path = REPO_ROOT / "public") -> N
         for piece, track in zip(pieces, manifest["tracks"]):
             lines.append(f"file '{piece.resolve()}'")
             pause = track["pause_after_ms"]
+            if pause <= 0:
+                continue  # no gap to make, and ffmpeg cannot write a silence of no length
             if pause not in silences:
-                silences[pause] = Path(tmp) / f"silence-{pause}.mp3"
+                # Absolute, like the pieces: the list file is read from its own folder, not ours.
+                silences[pause] = (Path(tmp) / f"silence-{pause}.mp3").resolve()
                 subprocess.run(
                     ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"anullsrc=r={rate}:cl={layout}",
                      "-t", str(pause / 1000), "-c:a", "libmp3lame", "-b:a", bit_rate, str(silences[pause])], check=True)
