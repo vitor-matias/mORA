@@ -781,7 +781,8 @@ export default function LiturgiaHoras() {
                             </ul>
                         </nav>
 
-                        {hourAudio}
+                        {/* Only here from lg: below it the header carries the player, and a hidden second one would keep playing unseen. */}
+                        {hasSidebar && hourAudio}
 
                         <div className="flex flex-col gap-2">
                             <AutoScrollSpeedRow scroll={scroll} />
