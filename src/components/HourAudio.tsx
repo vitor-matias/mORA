@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { leavePlayback, recordingExists, takePlayback } from "@/lib/hourAudio";
+import { leavePlayback, playbackWaiting, recordingExists, takePlayback } from "@/lib/hourAudio";
 
 /**
  * The player for an Hour's reading, shown only when its file exists. Give it `key={src}`.
@@ -10,8 +10,11 @@ export function HourAudio({ src, label, className = "" }: { src: string; label: 
     const audio = useRef<HTMLAudioElement>(null);
     useEffect(() => {
         const request = new AbortController();
-        recordingExists(src, request.signal).then(found => {
-            if (!request.signal.aborted) setAvailable(found);
+        // A player that has just been replaced already proved the file exists, so there is no need to ask again
+        // and keep the sound waiting. (Its cleanup has run by now: unmounts come before mounts.)
+        const found = playbackWaiting(src) ? Promise.resolve(true) : recordingExists(src, request.signal);
+        found.then(exists => {
+            if (!request.signal.aborted) setAvailable(exists);
         });
         return () => request.abort();
     }, [src]);

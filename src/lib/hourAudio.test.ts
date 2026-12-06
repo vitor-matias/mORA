@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hourAudioUrl, leavePlayback, recordingExists, takePlayback } from './hourAudio';
+import { hourAudioUrl, leavePlayback, playbackWaiting, recordingExists, takePlayback } from './hourAudio';
 
 describe('hourAudioUrl', () => {
     const base = 'https://audio.example/';
@@ -55,5 +55,14 @@ describe('playback hand-over', () => {
         expect(takePlayback('/b.mp3', 1200)).toBeNull();
         leavePlayback('/a.mp3', 10, true, 1000);
         expect(takePlayback('/a.mp3', 4000)).toBeNull();
+    });
+
+    it('can be looked at without being taken', () => {
+        leavePlayback('/a.mp3', 3, false, 1000);
+        expect(playbackWaiting('/a.mp3', 1100)).toBe(true);
+        expect(playbackWaiting('/b.mp3', 1100)).toBe(false);
+        expect(playbackWaiting('/a.mp3', 5000)).toBe(false);
+        expect(takePlayback('/a.mp3', 1200)).toEqual({ time: 3, playing: false });
+        expect(playbackWaiting('/a.mp3', 1300)).toBe(false);
     });
 });

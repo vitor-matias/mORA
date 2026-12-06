@@ -41,6 +41,11 @@ export function leavePlayback(src: string, time: number, playing: boolean, now =
     leftBehind = { src, time, playing, at: now };
 }
 
+/** Whether a player for this recording has just gone, without taking its place; it has proved the file exists. */
+export function playbackWaiting(src: string, now = Date.now()): boolean {
+    return leftBehind !== null && leftBehind.src === src && now - leftBehind.at < HANDOFF_MS;
+}
+
 /** Where the player that has just gone was, if it is the same recording and the hand-over is recent: not an Hour change. */
 export function takePlayback(src: string, now = Date.now()): { time: number; playing: boolean } | null {
     const found = leftBehind;
