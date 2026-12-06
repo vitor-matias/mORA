@@ -286,10 +286,10 @@ export default function LiturgiaHoras() {
     // all rather than hidden with CSS: hidden, it would still portal its back
     // orb and the day into the global top bar, leaving two back buttons.
     const [hasSidebar, setHasSidebar] = useState(
-        () => window.matchMedia('(min-width: 1024px)').matches
+        () => window.matchMedia('(min-width: 64rem)').matches
     );
     useEffect(() => {
-        const mq = window.matchMedia('(min-width: 1024px)');
+        const mq = window.matchMedia('(min-width: 64rem)');
         const onChange = () => setHasSidebar(mq.matches);
         mq.addEventListener('change', onChange);
         // Re-read on subscribe, rather than trusting the initializer alone:
@@ -565,6 +565,15 @@ export default function LiturgiaHoras() {
     // The recording reads the day's office, so a saint's or the Defuntos' office has none.
     const audioSrc = altActive ? null
         : hourAudioUrl(import.meta.env.VITE_AUDIO_BASE_URL, selectedDateStr, activeHour, activeSubHour);
+    // One player, kept on screen: under the sticky header below lg, in the sticky sidebar from lg.
+    const hourAudio = (className = '') => audioSrc && (
+        <HourAudio
+            key={audioSrc}
+            src={audioSrc}
+            label={activeHour === 'intermedia' ? 'Sexta' : selectedMoment?.label ?? ''}
+            className={className}
+        />
+    );
 
     // Hands-free scrolling through the hour, same as the Missa page. The key
     // covers everything that changes the page height, so `atPageEnd` is
@@ -705,7 +714,10 @@ export default function LiturgiaHoras() {
                 <PageHeader
                     title="Liturgia das Horas"
                     subtitle={loading ? 'A carregar...' : liturgy?.saintOfDay}
-                />
+                >
+                    {/* Its spacing is the player's own, so an unavailable one leaves no band. */}
+                    <div className="lg:hidden max-w-5xl mx-auto px-6">{hourAudio('mt-2 mb-2')}</div>
+                </PageHeader>
             )}
 
             {/* ── Page body ────────────────────────────────────────────────── */}
@@ -770,6 +782,9 @@ export default function LiturgiaHoras() {
                                 ))}
                             </ul>
                         </nav>
+
+                        {/* Only here from lg: below it the header carries the player, and a hidden second one would keep playing unseen. */}
+                        {hasSidebar && hourAudio()}
 
                         <div className="flex flex-col gap-2">
                             <AutoScrollSpeedRow scroll={scroll} />
@@ -856,14 +871,6 @@ export default function LiturgiaHoras() {
                                         Se já rezaste outra Hora Intermédia hoje com a salmodia própria, reza esta com a complementar.
                                     </p>
                                 </div>
-                            )}
-
-                            {audioSrc && (
-                                <HourAudio
-                                    key={audioSrc}
-                                    src={audioSrc}
-                                    label={activeHour === 'intermedia' ? 'Sexta' : selectedMoment?.label ?? ''}
-                                />
                             )}
 
                             {/* Content */}
