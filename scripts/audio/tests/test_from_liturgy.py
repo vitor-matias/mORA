@@ -224,7 +224,7 @@ def test_pauses_between_parts():
     parts = [{"title": "Sexta", "verses": [{"order": 1, "text": html}]}]
     sections = build({"masses": [{"date": "2026-12-05"}], "memories": [{"parts": parts}]}, "2026-12-05", "sexta")["sections"]
     last = {s["id"][:2]: (s["type"], s["pause_after_ms"]) for s in sections}
-    assert list(last.values()) == [("antiphon", 1500), ("psalm", 1500), ("doxology", 1800), ("antiphon", 1500), ("prayer", 2500)]
+    assert list(last.values()) == [("antiphon", 1500), ("psalm", 1500), ("doxology", 1800), ("antiphon", 1500), ("oremos", 1000), ("prayer", 2500)]
 
 
 def test_each_piece_is_saved_at_once_and_only_the_finished_hour_after(bucket, monkeypatch, tmp_path):
@@ -358,3 +358,12 @@ def test_join_copes_with_an_apostrophe_in_the_path(tmp_path):
                     "-c:a", "libmp3lame", "-b:a", "64k", str(folder / "a.mp3")], check=True)
     joiner.join({"tracks": [{"audio_mp3": "/a.mp3", "pause_after_ms": 500}]}, folder / "out" / "joined.mp3", folder)
     assert (folder / "out" / "joined.mp3").is_file()
+
+
+def test_oremos_comes_once_before_the_closing_prayer_only():
+    html = (f"<h3>{RED('Oração dominical')}</h3><p>Pai nosso.</p>"
+            f"<h3>{RED('Oração')}</h3><p>Primeira.</p><p>Segunda.</p>"
+            f"<h3>{RED('Despedida')}</h3><p>{RED('Na recitação individual:')}<br />{RED('V.')} Abençoe.</p>")
+    assert sections_from_html(html, "Laudes") == [
+        ("our_father", "Pai nosso."), ("oremos", "Oremos."), ("prayer", "Primeira."), ("prayer", "Segunda."), ("dismissal", "Abençoe."),
+    ]
