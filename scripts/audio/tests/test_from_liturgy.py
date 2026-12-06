@@ -144,12 +144,12 @@ def test_daily_run_writes_audio_and_manifest(monkeypatch, tmp_path):
     monkeypatch.setattr(daily, "render", tone)
     assert daily.run("2026-12-05", ["laudes"], dry_run=False, root=tmp_path) == []
     manifest = json.loads((tmp_path / "public" / "manifests" / "2026-12-05-laudes.json").read_text(encoding="utf-8"))
-    assert all((tmp_path / "public" / t["audio_opus"].lstrip("/")).is_file() for t in manifest["tracks"])
+    assert all((tmp_path / "public" / t["audio_mp3"].lstrip("/")).is_file() for t in manifest["tracks"])
     joined = tmp_path / "public" / "audio" / "hours" / "2026-12-05-laudes.mp3"
     length = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(joined)],
                                   capture_output=True, text=True, check=True).stdout)
     expected = sum(0.2 + t["pause_after_ms"] / 1000 for t in manifest["tracks"])
-    assert abs(length - expected) < 1
+    assert abs(length - expected) < 1 + 0.06 * len(manifest["tracks"])  # MP3 frames round each piece up
 
 
 def test_epigraph_on_its_own_and_a_missing_closing_antiphon():
@@ -189,7 +189,7 @@ def test_bucket_is_read_before_and_written_even_after_a_failure(bucket, monkeypa
     sources = [source for source, _, _ in bucket]
     assert sources[0] == "s3://audio/audio/pt-pt"  # pulled first
     assert str(tmp_path / "public" / "audio" / "pt-pt") in sources[1:]  # then pushed
-    assert any(source.endswith(".opus") for source in sources)  # the piece that did succeed, at once
+    assert any(source.endswith(".mp3") for source in sources)  # the piece that did succeed, at once
     assert not any("data" in source.split("/")[-2:] for source in sources)
 
 
@@ -233,7 +233,7 @@ def test_each_piece_is_saved_at_once_and_only_the_finished_hour_after(bucket, mo
 
     def tone(text, voice, targets):
         # the earlier piece is already in the bucket before this one is made
-        assert not made or sum(verb == "cp" for verb, _, _ in sent) == 2 * len(made)
+        assert not made or sum(verb == "cp" for verb, _, _ in sent) == len(made)
         made.append(text)
         for target in targets:
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=0.1", str(target)], check=True)
@@ -256,7 +256,7 @@ def test_expired_takes_only_old_recordings_and_unused_pieces():
     objects = [
         ("audio/hours/2026-10-30-laudes.mp3", OLD), ("manifests/2026-10-30-laudes.json", OLD),
         ("audio/hours/2026-10-31-laudes.mp3", OLD), ("manifests/2026-12-20-sexta.json", NEW),
-        (f"audio/pt-pt/{used}.opus", OLD), (f"audio/pt-pt/{unused}.mp3", OLD), (f"audio/pt-pt/{fresh}.mp3", NEW),
+        (f"audio/pt-pt/{used}.mp3", OLD), (f"audio/pt-pt/{unused}.mp3", OLD), (f"audio/pt-pt/{fresh}.mp3", NEW),
         ("something-else/2020-01-01.mp3", OLD), ("audio/pt-pt/notes.txt", OLD),
     ]
     assert r2.expired(objects, {used}, date(2026, 12, 5)) == [
@@ -314,3 +314,22 @@ def test_a_new_numbered_antiphon_with_the_same_text_opens_a_new_pair():
     html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 1')} Um.</p><p>a *<br />b.</p>"
             f"<p>{RED('Ant. 2')} Um.</p><p>c *<br />d.</p><p>{RED('Ant.')} Um.</p>")
     assert [t for _, t in sections_from_html(html, "Laudes")] == ["Um.", "Um.", "a *\nb.", "Um.", "Um.", "c *\nd.", "Um."]
+
+
+def test_joining_copies_the_speech_instead_of_encoding_it_again(monkeypatch, tmp_path):
+    import join as joiner
+
+    for name in ("a", "b"):
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=0.3",
+                        "-c:a", "libmp3lame", "-b:a", "128k", str(tmp_path / f"{name}.mp3")], check=True)
+    manifest = {"tracks": [{"audio_mp3": f"/{n}.mp3", "pause_after_ms": 700} for n in ("a", "b")]}
+    ran = []
+    real = subprocess.run
+    monkeypatch.setattr(joiner.subprocess, "run", lambda command, **kw: ran.append(command) or real(command, **kw))
+    joiner.join(manifest, tmp_path / "out" / "joined.mp3", tmp_path)
+    encoders = [c for c in ran if "libmp3lame" in c]
+    assert len(encoders) == 1 and "anullsrc" in " ".join(encoders[0])  # only the one silence, used twice
+    assert ran[-1][ran[-1].index("-c") + 1] == "copy"
+    length = float(real(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                         str(tmp_path / "out" / "joined.mp3")], capture_output=True, text=True, check=True).stdout)
+    assert 1.8 < length < 2.4

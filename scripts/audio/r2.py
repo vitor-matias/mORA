@@ -20,7 +20,7 @@ KEEP_DAYS = 35
 ORPHAN_DAYS = 7
 SIZE_LIMIT = 9 * 10**9
 DATED = re.compile(r"(?:audio/hours|manifests)/(\d{4}-\d{2}-\d{2})-[a-z]+\.(?:mp3|json)")
-PIECE = re.compile(r"audio/pt-pt/([0-9a-f]{16})\.(?:opus|mp3)")
+PIECE = re.compile(r"audio/pt-pt/([0-9a-f]{16})\.(?:opus|mp3)")  # .opus: pieces made before fish MP3s were kept as sent
 CONTENT_TYPES = {".opus": "audio/ogg", ".mp3": "audio/mpeg", ".json": "application/json"}
 
 
@@ -69,10 +69,9 @@ def push_pieces(public: Path) -> None:
     """Send any piece the bucket lacks. A piece's name is a hash of its content, so same size means same file."""
     if not (public / PIECES).is_dir():
         return
-    for suffix in (".opus", ".mp3"):
-        # .part files are half-written audio.
-        _s3("sync", str(public / PIECES), _remote(PIECES), "--exclude", "*", "--include", f"*{suffix}",
-            "--exclude", "*.part.*", "--content-type", CONTENT_TYPES[suffix], "--size-only")
+    # .part files are half-written audio.
+    _s3("sync", str(public / PIECES), _remote(PIECES), "--exclude", "*", "--include", "*.mp3",
+        "--exclude", "*.part.*", "--content-type", CONTENT_TYPES[".mp3"], "--size-only")
 
 
 def push_hour(public: Path, name: str) -> None:

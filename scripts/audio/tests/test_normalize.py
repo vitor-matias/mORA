@@ -95,9 +95,11 @@ def test_request_and_encoding(tmp_path, monkeypatch):
     assert sent[0].get_header("Authorization") == "Bearer test-key"
     assert sent[0].get_header("Model") == "s3-pro"
     body = json.loads(sent[0].data)
-    assert (body["reference_id"], body["format"], body["sample_rate"]) == ("abc123", "pcm", 24000)
-    assert (body["prosody"]["speed"], body["temperature"]) == (0.9, 0.5)
-    assert sorted(p.suffix for p in tmp_path.iterdir()) == [".mp3", ".mp3", ".opus", ".opus"]
+    assert (body["reference_id"], body["format"]) == ("abc123", "mp3")
+    assert (body["prosody"]["speed"], body["mp3_bitrate"]) == (1.0, 64)
+    assert set(body) == {"text", "reference_id", "format", "mp3_bitrate", "prosody"}  # the rest is fish.audio's default
+    assert sorted(p.suffix for p in tmp_path.iterdir()) == [".mp3", ".mp3"]
+    assert [p.read_bytes() for p in tmp_path.iterdir()] == [b"\x00\x00" * 24000] * 2  # stored exactly as received
     monkeypatch.setenv("FISH_VOICE_ID", "other456")
     assert generate(HOUR, synthesizer.render, tmp_path)[1] == 2  # a new voice is not a cache hit
 
