@@ -565,6 +565,14 @@ export default function LiturgiaHoras() {
     // The recording reads the day's office, so a saint's or the Defuntos' office has none.
     const audioSrc = altActive ? null
         : hourAudioUrl(import.meta.env.VITE_AUDIO_BASE_URL, selectedDateStr, activeHour, activeSubHour);
+    // One player, kept on screen: under the sticky header below lg, in the sticky sidebar from lg.
+    const hourAudio = audioSrc && (
+        <HourAudio
+            key={audioSrc}
+            src={audioSrc}
+            label={activeHour === 'intermedia' ? 'Sexta' : selectedMoment?.label ?? ''}
+        />
+    );
 
     // Hands-free scrolling through the hour, same as the Missa page. The key
     // covers everything that changes the page height, so `atPageEnd` is
@@ -705,7 +713,9 @@ export default function LiturgiaHoras() {
                 <PageHeader
                     title="Liturgia das Horas"
                     subtitle={loading ? 'A carregar...' : liturgy?.saintOfDay}
-                />
+                >
+                    {hourAudio && <div className="lg:hidden max-w-5xl mx-auto px-6 mt-2 pb-2">{hourAudio}</div>}
+                </PageHeader>
             )}
 
             {/* ── Page body ────────────────────────────────────────────────── */}
@@ -770,6 +780,8 @@ export default function LiturgiaHoras() {
                                 ))}
                             </ul>
                         </nav>
+
+                        {hourAudio}
 
                         <div className="flex flex-col gap-2">
                             <AutoScrollSpeedRow scroll={scroll} />
@@ -856,14 +868,6 @@ export default function LiturgiaHoras() {
                                         Se já rezaste outra Hora Intermédia hoje com a salmodia própria, reza esta com a complementar.
                                     </p>
                                 </div>
-                            )}
-
-                            {audioSrc && (
-                                <HourAudio
-                                    key={audioSrc}
-                                    src={audioSrc}
-                                    label={activeHour === 'intermedia' ? 'Sexta' : selectedMoment?.label ?? ''}
-                                />
                             )}
 
                             {/* Content */}
