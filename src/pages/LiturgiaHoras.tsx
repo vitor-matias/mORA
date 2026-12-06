@@ -571,9 +571,18 @@ export default function LiturgiaHoras() {
     useEffect(() => {
         const header = document.querySelector<HTMLElement>('header.page-header');
         if (!header) return;
-        const watch = new ResizeObserver(() => setDockTop(Math.round(parseFloat(getComputedStyle(header).top) + header.offsetHeight)));
+        // The collapsed bar's frosted layer ends --bar-shift above the header's own box, and the text must not show in between.
+        const measure = () => {
+            const style = getComputedStyle(header);
+            setDockTop(Math.round(parseFloat(style.top) + header.offsetHeight - (parseFloat(style.getPropertyValue('--bar-shift')) || 0)));
+        };
+        const watch = new ResizeObserver(measure);
         watch.observe(header);
-        return () => watch.disconnect();
+        // The header works out --bar-shift when the window changes, which can be after its own size has.
+        let frame = 0;
+        const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
+        window.addEventListener('resize', later);
+        return () => { watch.disconnect(); window.removeEventListener('resize', later); cancelAnimationFrame(frame); };
     }, [hasSidebar, loading]);
     const hourAudio = (className = '', style?: CSSProperties) => audioSrc && (
         <HourAudio
