@@ -37,7 +37,7 @@ STANZA_PAUSE_MS = 900
 VERSED = {"psalm", "canticle", "doxology"}
 # The silence that closes a whole part; antiphons and doxologies lead straight on, so theirs is shorter.
 PART_PAUSE_MS = 2500
-LINKING_PAUSE_MS = {"antiphon": 1500, "doxology": 1800}
+LINKING_PAUSE_MS = {"antiphon": 1500, "doxology": 1800, "oremos": 1000}
 BEFORE_DOXOLOGY_MS = 1500
 MARKER = re.compile(r"(?:V\.|R\.|Ant\.?(?:\s*\d+)?|—)$")
 
@@ -159,12 +159,14 @@ def sections_from_html(html: str, part: str) -> list[tuple[str, str]]:
     skipping = False
     response = ""
     antiphon = number_open = ""  # the one opened before the current psalm and not yet repeated after it
+    oremos_due = False  # "Oremos" is said before the closing prayer, but the feed does not print it
     for tag, lines in parser.blocks:
         whole = " ".join("".join(t for line in lines for t, _, _ in line).split())
         if tag == "h3":
             kind = next((k for prefix, k in TYPES if whole.casefold().startswith(prefix.casefold())), "text")
             skipping = False
             antiphon = ""  # an antiphon never carries into the next section, even if its closing is missing
+            oremos_due = kind == "prayer"
             continue
         if re.match(r"(?i)ou\b\s*(?:[–—:-]|$)", whole):
             skipping = True  # an alternative to what was just read
@@ -193,6 +195,9 @@ def sections_from_html(html: str, part: str) -> list[tuple[str, str]]:
         else:
             # The Invitatory has no headings: only its versicle dialogue starts with a marker.
             block = "psalm" if kind == "invitatory" and not rubric(first) else kind
+        if block == "prayer" and oremos_due:
+            out.append(("oremos", "Oremos."))
+            oremos_due = False
         out.append((block, text))
         if block == "antiphon":
             words = re.sub(r"\W", "", text).casefold()
