@@ -286,10 +286,10 @@ export default function LiturgiaHoras() {
     // all rather than hidden with CSS: hidden, it would still portal its back
     // orb and the day into the global top bar, leaving two back buttons.
     const [hasSidebar, setHasSidebar] = useState(
-        () => window.matchMedia('(min-width: 1024px)').matches
+        () => window.matchMedia('(min-width: 64rem)').matches
     );
     useEffect(() => {
-        const mq = window.matchMedia('(min-width: 1024px)');
+        const mq = window.matchMedia('(min-width: 64rem)');
         const onChange = () => setHasSidebar(mq.matches);
         mq.addEventListener('change', onChange);
         // Re-read on subscribe, rather than trusting the initializer alone:
@@ -566,11 +566,12 @@ export default function LiturgiaHoras() {
     const audioSrc = altActive ? null
         : hourAudioUrl(import.meta.env.VITE_AUDIO_BASE_URL, selectedDateStr, activeHour, activeSubHour);
     // One player, kept on screen: under the sticky header below lg, in the sticky sidebar from lg.
-    const hourAudio = audioSrc && (
+    const hourAudio = (className = '') => audioSrc && (
         <HourAudio
             key={audioSrc}
             src={audioSrc}
             label={activeHour === 'intermedia' ? 'Sexta' : selectedMoment?.label ?? ''}
+            className={className}
         />
     );
 
@@ -714,7 +715,8 @@ export default function LiturgiaHoras() {
                     title="Liturgia das Horas"
                     subtitle={loading ? 'A carregar...' : liturgy?.saintOfDay}
                 >
-                    {hourAudio && <div className="lg:hidden max-w-5xl mx-auto px-6 mt-2 pb-2">{hourAudio}</div>}
+                    {/* Its spacing is the player's own, so an unavailable one leaves no band. */}
+                    <div className="lg:hidden max-w-5xl mx-auto px-6">{hourAudio('mt-2 mb-2')}</div>
                 </PageHeader>
             )}
 
@@ -782,7 +784,7 @@ export default function LiturgiaHoras() {
                         </nav>
 
                         {/* Only here from lg: below it the header carries the player, and a hidden second one would keep playing unseen. */}
-                        {hasSidebar && hourAudio}
+                        {hasSidebar && hourAudio()}
 
                         <div className="flex flex-col gap-2">
                             <AutoScrollSpeedRow scroll={scroll} />

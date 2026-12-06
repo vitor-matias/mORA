@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { recordingExists } from "@/lib/hourAudio";
 
-/** The player for an Hour's reading, shown only when its file exists. Give it `key={src}`. */
-export function HourAudio({ src, label }: { src: string; label: string }) {
+/**
+ * The player for an Hour's reading, shown only when its file exists. Give it `key={src}`.
+ * `className` adds to its own, so spacing around it goes when it does.
+ */
+export function HourAudio({ src, label, className = "" }: { src: string; label: string; className?: string }) {
     const [available, setAvailable] = useState(false);
     useEffect(() => {
         const request = new AbortController();
@@ -18,7 +21,7 @@ export function HourAudio({ src, label }: { src: string; label: string }) {
             preload="metadata"
             src={src}
             aria-label={`Ouvir ${label}`}
-            className="w-full h-10 shrink-0"
+            className={`w-full h-10 shrink-0 ${className}`}
         />
     );
 }
