@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, type CSSProperties } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronRight, ChevronLeft, ChevronDown, Clock, Cross, BookOpenText, Sunrise, Sun, Sunset, MoonStar, CheckCircle2, RotateCcw, Info } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -565,13 +565,32 @@ export default function LiturgiaHoras() {
     // The recording reads the day's office, so a saint's or the Defuntos' office has none.
     const audioSrc = altActive ? null
         : hourAudioUrl(import.meta.env.VITE_AUDIO_BASE_URL, selectedDateStr, activeHour, activeSubHour);
-    // One player, kept on screen: under the sticky header below lg, in the sticky sidebar from lg.
-    const hourAudio = (className = '') => audioSrc && (
+    // One player, kept on screen: below lg it sits in the reading and docks under the collapsed title bar once
+    // scrolled; from lg it is in the sticky sidebar. Where the bar ends is measured, as its height follows the text size.
+    const [dockTop, setDockTop] = useState(0);
+    useEffect(() => {
+        const header = document.querySelector<HTMLElement>('header.page-header');
+        if (!header) return;
+        // The collapsed bar's frosted layer ends --bar-shift above the header's own box, and the text must not show in between.
+        const measure = () => {
+            const style = getComputedStyle(header);
+            setDockTop(Math.round(parseFloat(style.top) + header.offsetHeight - (parseFloat(style.getPropertyValue('--bar-shift')) || 0)));
+        };
+        const watch = new ResizeObserver(measure);
+        watch.observe(header);
+        // The header works out --bar-shift when the window changes, which can be after its own size has.
+        let frame = 0;
+        const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
+        window.addEventListener('resize', later);
+        return () => { watch.disconnect(); window.removeEventListener('resize', later); cancelAnimationFrame(frame); };
+    }, [hasSidebar, loading]);
+    const hourAudio = (className = '', style?: CSSProperties) => audioSrc && (
         <HourAudio
             key={audioSrc}
             src={audioSrc}
             label={activeHour === 'intermedia' ? 'Sexta' : selectedMoment?.label ?? ''}
             className={className}
+            style={style}
         />
     );
 
@@ -714,10 +733,7 @@ export default function LiturgiaHoras() {
                 <PageHeader
                     title="Liturgia das Horas"
                     subtitle={loading ? 'A carregar...' : liturgy?.saintOfDay}
-                >
-                    {/* Its spacing is the player's own, so an unavailable one leaves no band. */}
-                    <div className="lg:hidden max-w-5xl mx-auto px-6">{hourAudio('mt-2 mb-2')}</div>
-                </PageHeader>
+                />
             )}
 
             {/* ── Page body ────────────────────────────────────────────────── */}
@@ -872,6 +888,8 @@ export default function LiturgiaHoras() {
                                     </p>
                                 </div>
                             )}
+
+                            {!hasSidebar && hourAudio('sticky z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 bg-[rgb(var(--app-bg))]', { top: dockTop })}
 
                             {/* Content */}
                             <div className="flex-1">
