@@ -51,7 +51,7 @@ def generate(data, render, audio_dir: Path = AUDIO_DIR, default_voice: str = "ca
         voice = section.get("voice", default_voice)
         spoken_by = resolve_voice(voice)
         digest = content_hash(cache_voice(spoken_by), text)
-        targets = [audio_dir / f"{digest}.opus", audio_dir / f"{digest}.mp3"]
+        targets = [audio_dir / f"{digest}.mp3"]
         if not dry_run and not all(t.is_file() for t in targets):
             audio_dir.mkdir(parents=True, exist_ok=True)
             render(text, spoken_by, targets)
@@ -61,7 +61,6 @@ def generate(data, render, audio_dir: Path = AUDIO_DIR, default_voice: str = "ca
             "type": section["type"],
             "voice": voice,
             "hash": digest,
-            "audio_opus": f"/audio/pt-pt/{digest}.opus",
             "audio_mp3": f"/audio/pt-pt/{digest}.mp3",
             "pause_after_ms": section.get("pause_after_ms", 1500 if section["type"] in LONG_PAUSE_TYPES else 800),
         })

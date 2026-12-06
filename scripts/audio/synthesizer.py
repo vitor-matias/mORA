@@ -1,4 +1,4 @@
-"""Fish Audio (fish.audio) text-to-speech. Stdlib only, plus ffmpeg on PATH.
+"""Fish Audio (fish.audio) text-to-speech. Stdlib only. The MP3 it returns is stored as received.
 
 Put the settings in scripts/audio/fish.env.local (git ignores it) and load it with:
     uv run --no-project --env-file scripts/audio/fish.env.local \\
@@ -15,13 +15,10 @@ import http.client
 import json
 import os
 import re
-import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.request
-import wave
 from pathlib import Path
 
 from normalize import split_into_breath_chunks
@@ -30,18 +27,13 @@ API = "https://api.fish.audio/v1/tts"
 # An unrecognised model name is silently billed as the paid default, so only these are accepted.
 MODELS = ("s3-pro", "s3-pro-free")
 MAX_REQUEST_CHARS = 5000
-SAMPLE_RATE = 24000
 # Hundreds of requests make an Hour, and one passing gateway timeout must not sink it.
 RETRY_STATUS = {429, 500, 502, 503, 504}
 RETRY_DELAYS = (5, 20, 60, 120)
-# Calm delivery for prayer: a little slower than normal and less expressive than the 0.7 default.
-SPEED = 0.9
-TEMPERATURE = 0.5
+SPEED = 1.0
+MP3_KBPS = 64
+# Everything else is fish.audio's default. Nothing is done to the audio afterwards.
 VOICES = {"cantor": "FISH_VOICE_ID", "assembly": "FISH_VOICE_ID_ASSEMBLY"}
-ENCODERS = {
-    "opus": ["-c:a", "libopus", "-b:a", "48k", "-vbr", "on", "-application", "voip"],
-    "mp3": ["-c:a", "libmp3lame", "-q:a", "4"],
-}
 
 
 def resolve_voice(voice: str) -> str:
@@ -60,36 +52,18 @@ def model() -> str:
 
 def cache_voice(voice: str) -> str:
     """What the cache key records, so that changing voice, model or delivery re-synthesizes."""
-    return f"{model()}:{os.environ.get(VOICES[voice]) or voice}:{SPEED}:{TEMPERATURE}"
-
-
-def encode(wav_path: Path, targets: list[Path]) -> None:
-    """Transcode to every target, moving them into place only once all have succeeded."""
-    parts = [t.with_name(f"{t.stem}.part{t.suffix}") for t in targets]
-    try:
-        for target, part in zip(targets, parts):
-            subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav_path),
-                 *ENCODERS[target.suffix[1:]], str(part)],
-                check=True,
-            )
-        for target, part in zip(targets, parts):
-            os.replace(part, target)
-    finally:
-        for part in parts:
-            part.unlink(missing_ok=True)
+    return f"{model()}:{os.environ.get(VOICES[voice]) or voice}:{SPEED}:{MP3_KBPS}"
 
 
 def request_speech(text: str, voice: str) -> bytes:
-    """Return raw 16-bit mono PCM for one request."""
+    """Return the MP3 for one request, exactly as fish.audio sent it."""
     key = os.environ.get("FISH_API_KEY")
     voice_id = os.environ.get(VOICES[voice], "")
     if not key:
         raise ValueError("FISH_API_KEY is not set")
     if not re.fullmatch(r"[A-Za-z0-9]+", voice_id):
         raise ValueError(f"{VOICES[voice]} is not set to a voice ID")
-    body = {"text": text, "reference_id": voice_id, "format": "pcm", "sample_rate": SAMPLE_RATE, 
-            "prosody": {"speed": SPEED}, "temperature": TEMPERATURE}
+    body = {"text": text, "reference_id": voice_id, "format": "mp3", "mp3_bitrate": MP3_KBPS, "prosody": {"speed": SPEED}}
     request = urllib.request.Request(
         API,
         data=json.dumps(body).encode("utf-8"),
@@ -122,12 +96,12 @@ def send(request: urllib.request.Request) -> bytes:
 
 
 def render(text: str, voice: str, targets: list[Path]) -> None:
-    pcm = b"".join(request_speech(chunk, voice) for chunk in split_into_breath_chunks(text, MAX_REQUEST_CHARS))
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "section.wav"
-        with wave.open(str(path), "wb") as wav:
-            wav.setnchannels(1)
-            wav.setsampwidth(2)
-            wav.setframerate(SAMPLE_RATE)
-            wav.writeframes(pcm)
-        encode(path, targets)
+    """Save the speech as the one MP3 in `targets`. A long section is several requests, joined end to end."""
+    (target,) = targets
+    audio = b"".join(request_speech(chunk, voice) for chunk in split_into_breath_chunks(text, MAX_REQUEST_CHARS))
+    part = target.with_name(f"{target.stem}.part{target.suffix}")
+    try:
+        part.write_bytes(audio)
+        os.replace(part, target)
+    finally:
+        part.unlink(missing_ok=True)
