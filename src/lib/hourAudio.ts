@@ -31,3 +31,19 @@ export async function recordingExists(src: string, signal?: AbortSignal): Promis
         return false;
     }
 }
+
+// The player is mounted in a different place above and below lg, so crossing that width unmounts one and
+// mounts the other. The old one says where it was, and the new one carries on from there.
+const HANDOFF_MS = 2000;
+let leftBehind: { src: string; time: number; playing: boolean; at: number } | null = null;
+
+export function leavePlayback(src: string, time: number, playing: boolean, now = Date.now()): void {
+    leftBehind = { src, time, playing, at: now };
+}
+
+/** Where the player that has just gone was, if it is the same recording and the hand-over is recent: not an Hour change. */
+export function takePlayback(src: string, now = Date.now()): { time: number; playing: boolean } | null {
+    const found = leftBehind;
+    leftBehind = null;
+    return found && found.src === src && now - found.at < HANDOFF_MS ? { time: found.time, playing: found.playing } : null;
+}

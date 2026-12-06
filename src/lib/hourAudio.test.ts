@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hourAudioUrl, recordingExists } from './hourAudio';
+import { hourAudioUrl, leavePlayback, recordingExists, takePlayback } from './hourAudio';
 
 describe('hourAudioUrl', () => {
     const base = 'https://audio.example/';
@@ -40,5 +40,20 @@ describe('recordingExists', () => {
     it('is false when the request fails (offline, or CORS not allowed)', async () => {
         vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('blocked')));
         expect(await recordingExists('/a.mp3')).toBe(false);
+    });
+});
+
+describe('playback hand-over', () => {
+    it('gives the new player where the old one was, once', () => {
+        leavePlayback('/a.mp3', 42.5, true, 1000);
+        expect(takePlayback('/a.mp3', 1500)).toEqual({ time: 42.5, playing: true });
+        expect(takePlayback('/a.mp3', 1500)).toBeNull();
+    });
+
+    it('does not carry over to another recording, or after a pause longer than a re-mount', () => {
+        leavePlayback('/a.mp3', 10, true, 1000);
+        expect(takePlayback('/b.mp3', 1200)).toBeNull();
+        leavePlayback('/a.mp3', 10, true, 1000);
+        expect(takePlayback('/a.mp3', 4000)).toBeNull();
     });
 });
