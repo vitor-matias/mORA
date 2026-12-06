@@ -25,6 +25,11 @@ def stream_of(path: Path) -> tuple[str, str, str]:
     return rate, channels, bit_rate
 
 
+def listed(path: Path) -> str:
+    """One line of ffmpeg's concat list: quoted, with any apostrophe in the path escaped."""
+    return "file '" + str(path).replace("'", "'\\''") + "'"
+
+
 def join(manifest: dict, output: Path, public: Path = REPO_ROOT / "public") -> None:
     pieces = [public / track["audio_mp3"].lstrip("/") for track in manifest["tracks"]]
     rate, channels, bit_rate = stream_of(pieces[0])
@@ -34,7 +39,7 @@ def join(manifest: dict, output: Path, public: Path = REPO_ROOT / "public") -> N
         silences: dict[int, Path] = {}
         lines = []
         for piece, track in zip(pieces, manifest["tracks"]):
-            lines.append(f"file '{piece.resolve()}'")
+            lines.append(listed(piece.resolve()))
             pause = track["pause_after_ms"]
             if pause <= 0:
                 continue  # no gap to make, and ffmpeg cannot write a silence of no length
@@ -44,7 +49,7 @@ def join(manifest: dict, output: Path, public: Path = REPO_ROOT / "public") -> N
                 subprocess.run(
                     ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"anullsrc=r={rate}:cl={layout}",
                      "-t", str(pause / 1000), "-c:a", "libmp3lame", "-b:a", bit_rate, str(silences[pause])], check=True)
-            lines.append(f"file '{silences[pause]}'")
+            lines.append(listed(silences[pause]))
         listing, part = Path(tmp) / "list.txt", Path(tmp) / "joined.mp3"
         listing.write_text("\n".join(lines) + "\n", encoding="utf-8")
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing),

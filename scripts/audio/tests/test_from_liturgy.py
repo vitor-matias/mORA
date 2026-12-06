@@ -347,3 +347,14 @@ def test_join_works_from_a_relative_path_and_with_a_zero_pause(monkeypatch, tmp_
     length = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                    "out/joined.mp3"], capture_output=True, text=True, check=True).stdout)
     assert 1.0 < length < 1.4
+
+
+def test_join_copes_with_an_apostrophe_in_the_path(tmp_path):
+    import join as joiner
+
+    folder = tmp_path / "O'Brien"
+    folder.mkdir()
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=0.3",
+                    "-c:a", "libmp3lame", "-b:a", "64k", str(folder / "a.mp3")], check=True)
+    joiner.join({"tracks": [{"audio_mp3": "/a.mp3", "pause_after_ms": 500}]}, folder / "out" / "joined.mp3", folder)
+    assert (folder / "out" / "joined.mp3").is_file()
