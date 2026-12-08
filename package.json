@@ -21,7 +21,7 @@
     "@nostrify/nostrify": "^0.55.1",
     "@nostrify/react": "^0.6.8",
     "clsx": "^2.1.1",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.0",
     "lucide-react": "^1.72.0",
     "nostr-tools": "^2.25.4",
     "qrcode.react": "^4.2.0",
