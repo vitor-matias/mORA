@@ -309,7 +309,14 @@ def test_a_feed_without_data_fails_that_day_only(monkeypatch, tmp_path, body):
 
 def test_two_line_pointed_invitatory_verse_is_a_psalm():
     html = f"<p>{RED('V.')} Abri.<br />{RED('R.')} E louvará.</p><p>um *<br />dois.</p>"
-    assert [k for k, _ in sections_from_html(html, "Invitatório")] == ["invitatory", "psalm"]
+    assert [k for k, _ in sections_from_html(html, "Invitatório")] == ["invitatory", "psalm", "doxology"]
+
+
+def test_each_division_of_a_long_psalm_with_its_own_antiphon_gets_a_gloria():
+    html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 1')} Um.</p><p>{RED('Salmo 118')}</p><p>{RED('I')}</p><p>a *<br />b.</p>"
+            f"<p>{RED('Ant.')} Um.</p><p>{RED('Ant. 2')} Dois.</p><p>{RED('II')}</p><p>c *<br />d.</p><p>{RED('Ant.')} Dois.</p>")
+    assert [k for k, _ in sections_from_html(html, "Sexta")] == [
+        "antiphon", "antiphon", "psalm", "doxology", "antiphon", "antiphon", "antiphon", "psalm", "doxology", "antiphon"]
 
 
 def test_a_new_numbered_antiphon_with_the_same_text_opens_a_new_pair():

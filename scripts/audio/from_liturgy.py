@@ -215,6 +215,8 @@ def sections_from_html(html: str, part: str, gloria: str = DOXOLOGY) -> list[tup
         if re.match(r"(?:Salmo|Cântico)\b", rubric(first)):
             finish_psalm()  # a new psalm begins, so the one before it is over
             titled = True
+        elif kind in ("psalm", "canticle") and re.fullmatch(r"(?:I{1,3}|IV|V|VI{0,3}|IX|X)", whole) and rubric(first):
+            titled = True  # a division of a long psalm, with its own antiphon, is prayed with its own Gloria
         if re.match(r"(?i)não se diz\b", rubric(first)):
             skip_gloria = True  # "Não se diz Glória.": the word after the rubric is not to be read
             continue
@@ -244,7 +246,7 @@ def sections_from_html(html: str, part: str, gloria: str = DOXOLOGY) -> list[tup
             oremos_due = False
         if block == "doxology":
             unfinished = skip_gloria = False
-        elif block in ("psalm", "canticle") and (titled or kind == "canticle"):  # the gospel canticle has no heading line
+        elif block in ("psalm", "canticle") and (titled or kind in ("canticle", "invitatory")):  # the gospel canticle and the Invitatory have no heading line
             # A last stanza that carries the Gloria inside it ("Aleluia. Glória ao Pai ...") needs none added.
             unfinished = not has_gloria(text)
         out.append((block, text))
