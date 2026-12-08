@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import daily  # noqa: E402
 import from_liturgy  # noqa: E402
 import r2  # noqa: E402
-from from_liturgy import build, sections_from_html, verses  # noqa: E402
+from from_liturgy import DOXOLOGY, build, sections_from_html, verses  # noqa: E402
 
 RED = '<span style="color: #ff0000;">{}</span>'.format
 
@@ -51,7 +51,7 @@ def test_invitatory_drops_titles_epigraphs_and_alternatives():
 
 
 def test_laudes_skips_the_opening_and_keeps_the_individual_dismissal():
-    sections = build(day(), "2026-12-05")["sections"]
+    sections = [s for s in build(day(), "2026-12-05")["sections"] if s["type"] != "doxology"]
     assert [s["id"] for s in sections[1:3]] == ["02_antiphon_1", "02_antiphon_2"]
     start = next(i for i, s in enumerate(sections) if s["raw_text"] == "Cedo.")
     assert [(s["type"], s["raw_text"]) for s in sections[start:]] == [
@@ -67,11 +67,12 @@ def test_laudes_skips_the_opening_and_keeps_the_individual_dismissal():
 
 
 def test_a_pause_after_every_half_verse():
-    html = f"<h3>{RED('Salmodia')}</h3><p>Invoco, Senhor, *<br />quero.<br />Clamo: salvai-me, *<br />e cumprirei.</p>"
+    html = f"<h3>{RED('Salmodia')}</h3><p>{RED('Salmo 1')}</p><p>Invoco, Senhor, *<br />quero.<br />Clamo: salvai-me, *<br />e cumprirei.</p>"
     parts = [{"title": t, "verses": [{"order": 1, "text": html}]} for t in ("Sexta",)]
     sections = build({"masses": [{"date": "2026-12-05"}], "memories": [{"parts": parts}]}, "2026-12-05", "sexta")["sections"]
-    assert [(s["raw_text"], s.get("pause_after_ms")) for s in sections] == [
-        ("Invoco, Senhor,", 400), ("quero.", 600), ("Clamo: salvai-me,", 400), ("e cumprirei.", 2500),
+    # the Gloria that now follows the psalm is not what this is about
+    assert [(s["raw_text"], s.get("pause_after_ms")) for s in sections if s["type"] != "doxology"] == [
+        ("Invoco, Senhor,", 400), ("quero.", 600), ("Clamo: salvai-me,", 400), ("e cumprirei.", 1500),
     ]
 
 
@@ -96,14 +97,14 @@ def test_verses(stanza, expected):
 
 SEXTA = (
     f"<h3>{RED('Hino')}</h3><p>{RED('I')}</p><p>primeiro.</p><p>{RED('II')}</p><p>outro hino.</p>"
-    f"<h3>{RED('Salmodia')}</h3><p>{RED('I')}</p><p>a de&shy;funtos *<br />b.</p><p>{RED('II')}</p><p>c *<br />d.</p>"
+    f"<h3>{RED('Salmodia')}</h3><p>{RED('Salmo 1')}</p><p>{RED('I')}</p><p>a de&shy;funtos *<br />b.</p><p>{RED('II')}</p><p>c *<br />d.</p>"
     f"<h3>{RED('Conclusão')}</h3><p>{RED('No fim:')}<br />{RED('V.')} Bendigamos<br />{RED('R.')} Graças.</p>"
 )
 
 
 def test_only_the_first_hymn_but_every_psalm_division():
     assert sections_from_html(SEXTA, "Sexta") == [
-        ("hymn", "primeiro."), ("psalm", "a defuntos *\nb."), ("psalm", "c *\nd."), ("conclusion", "Bendigamos.\nGraças."),
+        ("hymn", "primeiro."), ("psalm", "a defuntos *\nb."), ("psalm", "c *\nd."), ("doxology", DOXOLOGY), ("conclusion", "Bendigamos.\nGraças."),
     ]
 
 
@@ -131,7 +132,7 @@ def test_psalm_marked_up_in_divs_and_capitalised_heading():
     )
     assert sections_from_html(html, "Vésperas") == [
         ("antiphon", "Cedo."), ("antiphon", "Cedo."), ("psalm", "a *\nb."), ("psalm", "c *\nd."),
-        ("antiphon", "Cedo."), ("canticle", "e *\nf."),
+        ("doxology", DOXOLOGY), ("antiphon", "Cedo."), ("canticle", "e *\nf."), ("doxology", DOXOLOGY),
     ]
 
 
@@ -154,15 +155,16 @@ def test_daily_run_writes_audio_and_manifest(monkeypatch, tmp_path):
 
 def test_epigraph_on_its_own_and_a_missing_closing_antiphon():
     html = (
-        f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 1')} Um.</p><p><em>Epígrafe</em><br />(S. Atanásio).</p><p><em>Outra</em> (Mt 1, 1).</p><p>a *<br />b.</p>"
-        f"<p>{RED('Ant. 2')} Dois.</p><p>c *<br />d.</p><p>{RED('Ant.')} Dois.</p>"
+        f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 1')} Um.</p><p>{RED('Salmo 1')}</p><p><em>Epígrafe</em><br />(S. Atanásio).</p><p><em>Outra</em> (Mt 1, 1).</p><p>a *<br />b.</p>"
+        f"<p>{RED('Ant. 2')} Dois.</p><p>{RED('Salmo 2')}</p><p>c *<br />d.</p><p>{RED('Ant.')} Dois.</p>"
     )
-    assert [t for _, t in sections_from_html(html, "Laudes")] == ["Um.", "Um.", "a *\nb.", "Dois.", "Dois.", "c *\nd.", "Dois."]
+    assert [t for _, t in sections_from_html(html, "Laudes")] == [
+        "Um.", "Um.", "a *\nb.", DOXOLOGY, "Dois.", "Dois.", "c *\nd.", DOXOLOGY, "Dois."]
 
 
 def test_a_differing_bare_closing_antiphon_is_said_once():
-    html = f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 2')} Um.</p><p>a *<br />b.</p><p>{RED('Ant.')} Outro.</p>"
-    assert [t for _, t in sections_from_html(html, "Laudes")] == ["Um.", "Um.", "a *\nb.", "Outro."]
+    html = f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 2')} Um.</p><p>{RED('Salmo 1')}</p><p>a *<br />b.</p><p>{RED('Ant.')} Outro.</p>"
+    assert [t for _, t in sections_from_html(html, "Laudes")] == ["Um.", "Um.", "a *\nb.", DOXOLOGY, "Outro."]
 
 
 @pytest.fixture
@@ -219,7 +221,7 @@ def test_the_command_targets_r2_and_refuses_a_bad_account(monkeypatch, tmp_path)
 
 
 def test_pauses_between_parts():
-    html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 1')} Um.</p><p>a *<br />b.</p>"
+    html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 1')} Um.</p><p>{RED('Salmo 1')}</p><p>a *<br />b.</p>"
             f"<p>Glória ao Pai e ao Filho *<br />como era no princípio.</p><p>{RED('Ant.')} Um.</p><h3>{RED('Oração')}</h3><p>Fim.</p>")
     parts = [{"title": "Sexta", "verses": [{"order": 1, "text": html}]}]
     sections = build({"masses": [{"date": "2026-12-05"}], "memories": [{"parts": parts}]}, "2026-12-05", "sexta")["sections"]
@@ -290,10 +292,10 @@ def test_prune_deletes_nothing_when_a_manifest_is_unreadable(monkeypatch, manife
 
 
 def test_a_missing_closing_antiphon_does_not_upset_the_gospel_canticle():
-    html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 3')} Três.</p><p>a *<br />b.</p>"
+    html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 3')} Três.</p><p>{RED('Salmo 1')}</p><p>a *<br />b.</p>"
             f"<h3>{RED('Cântico evangélico')}</h3><p>{RED('Ant.')} Bendito.</p><p>c *<br />d.</p><p>{RED('Ant.')} Bendito.</p>")
     assert [t for _, t in sections_from_html(html, "Laudes")] == [
-        "Três.", "Três.", "a *\nb.", "Bendito.", "Bendito.", "c *\nd.", "Bendito."]
+        "Três.", "Três.", "a *\nb.", DOXOLOGY, "Bendito.", "Bendito.", "c *\nd.", DOXOLOGY, "Bendito."]
 
 
 @pytest.mark.parametrize("body", [
@@ -307,13 +309,21 @@ def test_a_feed_without_data_fails_that_day_only(monkeypatch, tmp_path, body):
 
 def test_two_line_pointed_invitatory_verse_is_a_psalm():
     html = f"<p>{RED('V.')} Abri.<br />{RED('R.')} E louvará.</p><p>um *<br />dois.</p>"
-    assert [k for k, _ in sections_from_html(html, "Invitatório")] == ["invitatory", "psalm"]
+    assert [k for k, _ in sections_from_html(html, "Invitatório")] == ["invitatory", "psalm", "doxology"]
+
+
+def test_each_division_of_a_long_psalm_with_its_own_antiphon_gets_a_gloria():
+    html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 1')} Um.</p><p>{RED('Salmo 118')}</p><p>{RED('I')}</p><p>a *<br />b.</p>"
+            f"<p>{RED('Ant.')} Um.</p><p>{RED('Ant. 2')} Dois.</p><p>{RED('II')}</p><p>c *<br />d.</p><p>{RED('Ant.')} Dois.</p>")
+    assert [k for k, _ in sections_from_html(html, "Sexta")] == [
+        "antiphon", "antiphon", "psalm", "doxology", "antiphon", "antiphon", "antiphon", "psalm", "doxology", "antiphon"]
 
 
 def test_a_new_numbered_antiphon_with_the_same_text_opens_a_new_pair():
-    html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 1')} Um.</p><p>a *<br />b.</p>"
-            f"<p>{RED('Ant. 2')} Um.</p><p>c *<br />d.</p><p>{RED('Ant.')} Um.</p>")
-    assert [t for _, t in sections_from_html(html, "Laudes")] == ["Um.", "Um.", "a *\nb.", "Um.", "Um.", "c *\nd.", "Um."]
+    html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 1')} Um.</p><p>{RED('Salmo 1')}</p><p>a *<br />b.</p>"
+            f"<p>{RED('Ant. 2')} Um.</p><p>{RED('Salmo 2')}</p><p>c *<br />d.</p><p>{RED('Ant.')} Um.</p>")
+    assert [t for _, t in sections_from_html(html, "Laudes")] == [
+        "Um.", "Um.", "a *\nb.", DOXOLOGY, "Um.", "Um.", "c *\nd.", DOXOLOGY, "Um."]
 
 
 def test_joining_copies_the_speech_instead_of_encoding_it_again(monkeypatch, tmp_path):
@@ -367,3 +377,65 @@ def test_oremos_comes_once_before_the_closing_prayer_only():
     assert sections_from_html(html, "Laudes") == [
         ("our_father", "Pai nosso."), ("oremos", "Oremos."), ("prayer", "Primeira."), ("prayer", "Segunda."), ("dismissal", "Abençoe."),
     ]
+
+
+PRINTED = "Glória ao Pai e ao Filho *<br />e ao Espírito Santo,<br />como era no princípio *<br />agora e sempre. Amen."
+
+
+def test_every_psalm_ends_with_the_gloria_before_its_antiphon():
+    html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 1')} Um.</p><p>{RED('Salmo 1')}</p><p>a *<br />b.</p>"
+            f"<p>{RED('Salmo 2')}</p><p>c *<br />d.</p><p>{PRINTED}</p><p>{RED('Ant.')} Um.</p>")
+    assert sections_from_html(html, "Laudes") == [
+        ("antiphon", "Um."), ("antiphon", "Um."),
+        ("psalm", "a *\nb."), ("doxology", DOXOLOGY),  # the first psalm had none printed
+        ("psalm", "c *\nd."), ("doxology", PRINTED.replace("<br />", "\n")), ("antiphon", "Um."),
+    ]
+
+
+def test_a_stated_exception_is_kept_and_its_word_not_read():
+    html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 2')} Dois.</p><p>{RED('Cântico Dn 3')}</p><p>c *<br />d.</p>"
+            f"<p>{RED('Não se diz')} Glória.</p><p>{RED('Ant.')} Dois.</p>"
+            f"<p>{RED('Ant. 3')} Três.</p><p>{RED('Salmo 149')}</p><p>e *<br />f.</p><p>{RED('Ant.')} Três.</p>")
+    assert sections_from_html(html, "Laudes") == [
+        ("antiphon", "Dois."), ("antiphon", "Dois."), ("psalm", "c *\nd."), ("antiphon", "Dois."),  # no Gloria
+        ("antiphon", "Três."), ("antiphon", "Três."), ("psalm", "e *\nf."), ("doxology", DOXOLOGY), ("antiphon", "Três."),
+    ]
+
+
+def test_the_divisions_of_one_psalm_get_one_gloria_and_the_feeds_own_form_is_reused():
+    html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Salmo 33')}</p><p>{RED('I')}</p><p>a *<br />b.</p><p>{RED('II')}</p><p>c *<br />d.</p>"
+            f"<p>{PRINTED}</p><p>{RED('Salmo 34')}</p><p>e *<br />f.</p>")
+    assert sections_from_html(html, "Sexta") == [
+        ("psalm", "a *\nb."), ("psalm", "c *\nd."), ("doxology", PRINTED.replace("<br />", "\n")),
+        ("psalm", "e *\nf."), ("doxology", PRINTED.replace("<br />", "\n")),
+    ]
+
+
+def test_the_invitatory_psalm_gets_a_gloria_when_the_feed_omits_it():
+    html = f"<p>{RED('V.')} Abri.<br />{RED('R.')} E louvará.</p><p>{RED('Ant.')} Vinde.</p><p>{RED('Salmo 94')}</p><p>a<br />b.</p>"
+    assert sections_from_html(html, "Invitatório") == [
+        ("invitatory", "Abri.\nE louvará."), ("antiphon", "Vinde."), ("antiphon", "Vinde."), ("psalm", "a\nb."), ("doxology", DOXOLOGY),
+    ]
+
+
+def test_a_rubric_before_a_canticle_is_no_psalm_and_a_gloria_inside_the_last_stanza_is_enough():
+    html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 3')} Três.</p>"
+            "<p>No cântico seguinte, dizem-se todos os Aleluia.</p>"
+            f"<p>{RED('Cântico Ap 19')}</p><p>Aleluia.<br />Glória ao Pai e ao Filho, *<br />como era no princípio.</p><p>{RED('Ant.')} Três.</p>")
+    got = sections_from_html(html, "Vésperas")
+    assert [k for k, _ in got].count("doxology") == 0
+    assert got[-1] == ("antiphon", "Três.")
+
+
+def test_the_gloria_the_hour_prints_is_used_for_the_psalms_that_lack_it():
+    laudes = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Salmo 1')}</p><p>a *<br />b.</p>"
+              f"<p>{RED('Salmo 2')}</p><p>c *<br />d.</p><p>Glória ao Pai e ao Filho *<br />como era no princípio, agora e sempre.</p>")
+    invitatory = f"<p>{RED('Salmo 94')}</p><p>x<br />y.</p>"
+    parts = [{"title": t, "verses": [{"order": 1, "text": h}]} for t, h in (("Invitatório", invitatory), ("Laudes", laudes))]
+    sections = build({"masses": [{"date": "2026-12-05"}], "memories": [{"parts": parts}]}, "2026-12-05")["sections"]
+    groups: dict[str, str] = {}
+    for s in sections:
+        if s["type"] == "doxology":
+            groups[s["id"].split("_")[0]] = groups.get(s["id"].split("_")[0], "") + " " + s["raw_text"]
+    assert len(groups) == 3  # the two it lacked, and the one it printed
+    assert all("agora e sempre." in text and "Amen." not in text for text in groups.values())  # all in the Hour's own form

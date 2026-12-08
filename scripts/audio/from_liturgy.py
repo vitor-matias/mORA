@@ -23,6 +23,8 @@ TYPES = (
     ("Invocação", "invocation"), ("Conclusão", "conclusion"),
 )
 # Hour -> the feed parts it is made of; of alternatives, the first one present (Vespers is I or II on feasts).
+# The Gloria Patri, in the feed's own form, for a psalm whose doxology the feed leaves out.
+DOXOLOGY = "Glória ao Pai e ao Filho *\ne ao Espírito Santo,\ncomo era no princípio *\nagora e sempre. Amen."
 HOURS = {
     "laudes": (("Invitatório",), ("Laudes",)),
     "sexta": (("Sexta",),),
@@ -149,22 +151,57 @@ def stop_strength(line: str) -> int:
     return 3 if end in ".!?" else 2 if end in ";:" else 1 if end == "," else 0
 
 
-def sections_from_html(html: str, part: str) -> list[tuple[str, str]]:
-    """Return (type, text) for what is read aloud: no headings, rubrics, psalm titles or alternatives."""
+GLORIA_START = "Glória ao Pai e ao Filho"
+GLORIA_END = re.compile(r"(?i)como era|ao Deus que é")
+
+
+def has_gloria(text: str) -> bool:
+    """Whether a paragraph carries the Gloria Patri, on its own or inside a stanza that ends with it."""
+    return GLORIA_START in text and GLORIA_END.search(text) is not None
+
+
+def parse(html: str) -> list:
     parser = Blocks()
     parser.feed(divs_to_paragraphs(html).replace("\xad", "").replace("&shy;", ""))  # soft hyphens would split words
     parser.close()
+    return parser.blocks
+
+
+def printed_gloria(html: str) -> str | None:
+    """The Gloria as this feed prints it on its own, if the part has one: the form to use where it is left out."""
+    for tag, lines in parse(html):
+        text = join_lines(lines) if tag == "p" else ""
+        if text.startswith(GLORIA_START) and has_gloria(text):
+            return text
+    return None
+
+
+def sections_from_html(html: str, part: str, gloria: str = DOXOLOGY) -> list[tuple[str, str]]:
+    """Return (type, text) for what is read aloud: no headings, rubrics, psalm titles or alternatives."""
+    blocks = parse(html)
     out: list[tuple[str, str]] = []
     kind = "invitatory" if part == "Invitatório" else "text"
     skipping = False
     response = ""
     antiphon = number_open = ""  # the one opened before the current psalm and not yet repeated after it
     oremos_due = False  # "Oremos" is said before the closing prayer, but the feed does not print it
-    for tag, lines in parser.blocks:
+    # Every psalm and canticle ends with the Gloria Patri. Where the feed leaves it out it is added, unless the
+    # feed says "Não se diz Glória" (printed after the Daniel canticle, for one).
+    # Only text that follows a "Salmo …" / "Cântico …" heading counts as a psalm, so a rubric before one does not.
+    unfinished = skip_gloria = titled = False
+
+    def finish_psalm() -> None:
+        nonlocal unfinished, skip_gloria, titled
+        if unfinished and not skip_gloria:
+            out.append(("doxology", gloria))
+        unfinished = skip_gloria = titled = False
+
+    for tag, lines in blocks:
         whole = " ".join("".join(t for line in lines for t, _, _ in line).split())
         if tag == "h3":
             kind = next((k for prefix, k in TYPES if whole.casefold().startswith(prefix.casefold())), "text")
             skipping = False
+            finish_psalm()
             antiphon = ""  # an antiphon never carries into the next section, even if its closing is missing
             oremos_due = kind == "prayer"
             continue
@@ -175,6 +212,14 @@ def sections_from_html(html: str, part: str) -> list[tuple[str, str]]:
         if skipping or tag != "p" or not whole:
             continue
         first = lines[0]
+        if re.match(r"(?:Salmo|Cântico)\b", rubric(first)):
+            finish_psalm()  # a new psalm begins, so the one before it is over
+            titled = True
+        elif kind in ("psalm", "canticle") and re.fullmatch(r"(?:I{1,3}|IV|V|VI{0,3}|IX|X)", whole) and rubric(first):
+            titled = True  # a division of a long psalm, with its own antiphon, is prayed with its own Gloria
+        if re.match(r"(?i)não se diz\b", rubric(first)):
+            skip_gloria = True  # "Não se diz Glória.": the word after the rubric is not to be read
+            continue
         if rubric(first) and not spoken(first) and not MARKER.match(rubric(first)):
             if any(italic for line in lines for _, _, italic in line):
                 continue  # psalm title and its epigraph
@@ -187,10 +232,11 @@ def sections_from_html(html: str, part: str) -> list[tuple[str, str]]:
         if not text:
             continue
         if rubric(first).startswith("Ant"):
+            finish_psalm()  # the closing antiphon comes after the Gloria
             if len(text) > 400:
                 raise ValueError("an antiphon runs on for hundreds of characters; the feed layout is not understood")
             block = "antiphon"
-        elif text.startswith("Glória ao Pai e ao Filho") and re.search(r"(?i)como era|ao Deus que é", text):
+        elif text.startswith(GLORIA_START) and has_gloria(text):
             block = "doxology"  # its own section, so it is synthesized once and reused
         else:
             # The Invitatory has no headings: only its versicle dialogue starts with a marker.
@@ -198,6 +244,11 @@ def sections_from_html(html: str, part: str) -> list[tuple[str, str]]:
         if block == "prayer" and oremos_due:
             out.append(("oremos", "Oremos."))
             oremos_due = False
+        if block == "doxology":
+            unfinished = skip_gloria = False
+        elif block in ("psalm", "canticle") and (titled or kind in ("canticle", "invitatory")):  # the gospel canticle and the Invitatory have no heading line
+            # A last stanza that carries the Gloria inside it ("Aleluia. Glória ao Pai ...") needs none added.
+            unfinished = not has_gloria(text)
         out.append((block, text))
         if block == "antiphon":
             words = re.sub(r"\W", "", text).casefold()
@@ -216,6 +267,7 @@ def sections_from_html(html: str, part: str) -> list[tuple[str, str]]:
                 response = italic
             elif response and any(rubric(line).startswith("—") for line in lines):
                 out.append((block, response))
+    finish_psalm()
     return out
 
 
@@ -225,13 +277,18 @@ def build(day: dict, date: str, hour: str = "laudes") -> dict:
     if not masses or any(m["date"] != date for m in masses):
         raise ValueError(f"the feed did not confirm the date {date}")
     parts = {p["title"]: p for p in day["memories"][0]["parts"]}
-    sections = []
+    chosen = []
     for titles in HOURS[hour]:
         title = next((t for t in titles if t in parts), None)
         if title is None:
             raise ValueError(f'the feed has no "{titles[0]}" for {date}')
-        html = "".join(v["text"] for v in sorted(parts[title]["verses"], key=lambda v: v["order"] or 0))
-        found = sections_from_html(html, title)
+        chosen.append(title)
+    htmls = {t: "".join(v["text"] for v in sorted(parts[t]["verses"], key=lambda v: v["order"] or 0)) for t in chosen}
+    # The Gloria as the Hour prints it anywhere (Invitatory and Laudes are one Hour), for the psalms that lack it.
+    gloria = next((g for g in map(printed_gloria, htmls.values()) if g), DOXOLOGY)
+    sections = []
+    for title in chosen:
+        found = sections_from_html(htmls[title], title, gloria)
         if title == "Laudes":
             # The opening versicle is omitted when the Hour begins with the Invitatory.
             found = [s for s in found if s[0] != "invocation"]
