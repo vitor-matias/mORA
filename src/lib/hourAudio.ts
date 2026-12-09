@@ -10,7 +10,8 @@ export function hourAudioUrl(
     subHour: string | null,
 ): string | null {
     const host = base?.trim();
-    const name = hour === 'laudes' || hour === 'vesperas' ? hour
+    const name = hour === 'laudes' || hour === 'vesperas' || hour === 'completas' ? hour
+        : hour === 'oficio' ? 'leitura'
         : hour === 'intermedia' && subHour === 'Sexta' ? 'sexta'
             : null;
     if (!host || !name) return null;

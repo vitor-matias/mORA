@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch one day's Laudes (with the Invitatory), Sexta or Vespers and write the sections JSON generate_audio.py reads.
+"""Fetch one day's Office of Readings or Laudes (each with the Invitatory), Sexta or Vespers and write the sections JSON generate_audio.py reads.
 
 The output holds copyrighted liturgical text: data/liturgy/ is git ignored.
 """
@@ -17,7 +17,7 @@ QUERY = """query($date: String!) { liturgyWithMemories(date: $date, rite: "porto
     masses { date } memories { parts { title verses { order text } } } } }"""
 # h3 heading prefix -> section type; longest prefixes first.
 TYPES = (
-    ("Hino", "hymn"), ("Salmodia", "psalm"), ("Leitura breve", "reading"),
+    ("Hino", "hymn"), ("Salmodia", "psalm"), ("Leitura breve", "reading"), ("Primeira leitura", "reading"), ("Segunda leitura", "lesson"),
     ("Responsório", "responsory"), ("Cântico evangélico", "canticle"), ("Preces", "preces"),
     ("Oração dominical", "our_father"), ("Oração", "prayer"), ("Despedida", "dismissal"),
     ("Invocação", "invocation"), ("Conclusão", "conclusion"),
@@ -29,9 +29,13 @@ HOURS = {
     "laudes": (("Invitatório",), ("Laudes",)),
     "sexta": (("Sexta",),),
     "vesperas": (("Vésperas", "Vésperas I", "Vésperas II"),),
+    # On Sundays and solemnities the feed names it after the Vespers it follows.
+    "completas": (("Completas", "Compl. dep. Vésp. I", "Compl. dep. Vésp. II"),),
+    # Last: it is the longest, and a job cut off at its time limit must not cost the Hours already working.
+    "leitura": (("Invitatório",), ("Ofício de Leitura",)),
 }
 # Consecutive blocks of these share a number; each stanza or intercession is its own section, so it gets a pause.
-GROUPED = {"hymn", "psalm", "canticle", "preces", "reading"}
+GROUPED = {"hymn", "psalm", "canticle", "preces", "reading", "lesson"}
 # Added to the silence the voice already leaves at the end of each piece (about 0.35 s).
 HALF_PAUSE_MS = 400
 VERSE_PAUSE_MS = 600
@@ -41,6 +45,7 @@ VERSED = {"psalm", "canticle", "doxology"}
 PART_PAUSE_MS = 2500
 LINKING_PAUSE_MS = {"antiphon": 1500, "doxology": 1800, "oremos": 1000}
 BEFORE_DOXOLOGY_MS = 1500
+BEFORE_AMEN_MS = 700
 MARKER = re.compile(r"(?:V\.|R\.|Ant\.?(?:\s*\d+)?|—)$")
 
 
@@ -133,6 +138,22 @@ def verses(stanza: str) -> list[str]:
     return ["\n".join(lines[a:b]) for a, b in zip([0, *cuts], [*cuts, len(lines)])]
 
 
+MAX_PIECE = 600
+
+
+def split_long(text: str) -> list[str]:
+    """Cut a long paragraph (a patristic reading runs to thousands of characters) at sentence ends, into pieces under MAX_PIECE where it can."""
+    if len(text) <= MAX_PIECE:  # untouched, so every existing recording keeps its hash
+        return [text]
+    out: list[str] = []
+    for sentence in re.split(r"(?<=[.!?»”])\s+", text):
+        if out and len(out[-1]) + len(sentence) < MAX_PIECE:
+            out[-1] += " " + sentence
+        else:
+            out.append(sentence)
+    return out
+
+
 def halves(verse: str, pointed: bool) -> list[str]:
     """Break a verse at its asterisk and flex; an unpointed psalm breaks at every line."""
     out, current = [], []
@@ -212,6 +233,9 @@ def sections_from_html(html: str, part: str, gloria: str = DOXOLOGY) -> list[tup
         if skipping or tag != "p" or not whole:
             continue
         first = lines[0]
+        if "Antífonas à bem-aventurada" in rubric(first):
+            skipping = True  # five alternatives and the season picks one (Advent: not the Salve Rainha); left to the user
+            continue
         if re.match(r"(?:Salmo|Cântico)\b", rubric(first)):
             finish_psalm()  # a new psalm begins, so the one before it is over
             titled = True
@@ -250,6 +274,8 @@ def sections_from_html(html: str, part: str, gloria: str = DOXOLOGY) -> list[tup
             # A last stanza that carries the Gloria inside it ("Aleluia. Glória ao Pai ...") needs none added.
             unfinished = not has_gloria(text)
         out.append((block, text))
+        if block == "prayer" and not re.search(r"(?i)amen\W*$", text):
+            out.append(("amen", "Amen."))  # the people's answer is printed as a rubric, so it is not in the text
         if block == "antiphon":
             words = re.sub(r"\W", "", text).casefold()
             digits = re.sub(r"\D", "", rubric(lines[0]))
@@ -289,7 +315,7 @@ def build(day: dict, date: str, hour: str = "laudes") -> dict:
     sections = []
     for title in chosen:
         found = sections_from_html(htmls[title], title, gloria)
-        if title == "Laudes":
+        if title in ("Laudes", "Ofício de Leitura"):
             # The opening versicle is omitted when the Hour begins with the Invitatory.
             found = [s for s in found if s[0] != "invocation"]
         if not found:
@@ -317,9 +343,10 @@ def number(blocks: list[tuple[str, str]]) -> list[dict]:
                     pieces += [(half, HALF_PAUSE_MS) for half in inner] + [(last, VERSE_PAUSE_MS)]
                 pieces[-1] = (pieces[-1][0], STANZA_PAUSE_MS)
             else:
-                pieces.append((text, STANZA_PAUSE_MS))
+                pieces += [(chunk, STANZA_PAUSE_MS) for chunk in split_long(text)]
         doxology_next = n < len(groups) and groups[n][0] == "doxology"
-        closing = BEFORE_DOXOLOGY_MS if doxology_next else LINKING_PAUSE_MS.get(kind, PART_PAUSE_MS)
+        amen_next = n < len(groups) and groups[n][0] == "amen"
+        closing = BEFORE_DOXOLOGY_MS if doxology_next else BEFORE_AMEN_MS if amen_next else LINKING_PAUSE_MS.get(kind, PART_PAUSE_MS)
         pieces[-1] = (pieces[-1][0], closing)
         for i, (text, pause) in enumerate(pieces, 1):
             section = {"id": f"{n:02d}_{kind}" + (f"_{i}" if len(pieces) > 1 else ""),
