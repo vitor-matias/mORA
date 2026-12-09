@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare and synthesize Laudes, Sexta and Vespers, for today or a run of days.
+"""Prepare and synthesize the Office of Readings, Laudes, Sexta and Vespers, for today or a run of days.
 
 Each Hour is also joined into public/audio/hours/<date>-<hour>.mp3.
 With a bucket, audio older than r2.KEEP_DAYS is then deleted from it.

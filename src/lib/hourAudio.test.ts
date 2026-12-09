@@ -4,14 +4,19 @@ import { hourAudioUrl, leavePlayback, playbackWaiting, recordingExists, takePlay
 describe('hourAudioUrl', () => {
     const base = 'https://audio.example/';
 
-    it('names the three generated Hours', () => {
+    it('names the generated Hours', () => {
+        expect(hourAudioUrl(base, '2026-12-05', 'completas', null)).toBe('https://audio.example/audio/hours/2026-12-05-completas.mp3');
         expect(hourAudioUrl(base, '2026-12-05', 'laudes', null)).toBe('https://audio.example/audio/hours/2026-12-05-laudes.mp3');
         expect(hourAudioUrl(base, '2026-12-05', 'vesperas', null)).toBe('https://audio.example/audio/hours/2026-12-05-vesperas.mp3');
         expect(hourAudioUrl(base, '2026-12-05', 'intermedia', 'Sexta')).toBe('https://audio.example/audio/hours/2026-12-05-sexta.mp3');
     });
 
+    it('names the Office of Readings leitura', () => {
+        expect(hourAudioUrl(base, '2026-12-05', 'oficio', null)).toBe('https://audio.example/audio/hours/2026-12-05-leitura.mp3');
+    });
+
     it('offers nothing for other Hours', () => {
-        for (const [hour, sub] of [['oficio', null], ['completas', null], ['intermedia', 'Noa'], ['intermedia', null]] as const) {
+        for (const [hour, sub] of [['intermedia', 'Noa'], ['intermedia', null]] as const) {
             expect(hourAudioUrl(base, '2026-12-05', hour, sub)).toBeNull();
         }
     });

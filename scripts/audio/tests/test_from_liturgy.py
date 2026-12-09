@@ -226,7 +226,7 @@ def test_pauses_between_parts():
     parts = [{"title": "Sexta", "verses": [{"order": 1, "text": html}]}]
     sections = build({"masses": [{"date": "2026-12-05"}], "memories": [{"parts": parts}]}, "2026-12-05", "sexta")["sections"]
     last = {s["id"][:2]: (s["type"], s["pause_after_ms"]) for s in sections}
-    assert list(last.values()) == [("antiphon", 1500), ("psalm", 1500), ("doxology", 1800), ("antiphon", 1500), ("oremos", 1000), ("prayer", 2500)]
+    assert list(last.values()) == [("antiphon", 1500), ("psalm", 1500), ("doxology", 1800), ("antiphon", 1500), ("oremos", 1000), ("prayer", 700), ("amen", 2500)]
 
 
 def test_each_piece_is_saved_at_once_and_only_the_finished_hour_after(bucket, monkeypatch, tmp_path):
@@ -375,7 +375,8 @@ def test_oremos_comes_once_before_the_closing_prayer_only():
             f"<h3>{RED('Oração')}</h3><p>Primeira.</p><p>Segunda.</p>"
             f"<h3>{RED('Despedida')}</h3><p>{RED('Na recitação individual:')}<br />{RED('V.')} Abençoe.</p>")
     assert sections_from_html(html, "Laudes") == [
-        ("our_father", "Pai nosso."), ("oremos", "Oremos."), ("prayer", "Primeira."), ("prayer", "Segunda."), ("dismissal", "Abençoe."),
+        ("our_father", "Pai nosso."), ("oremos", "Oremos."), ("prayer", "Primeira."), ("amen", "Amen."), ("prayer", "Segunda."), ("amen", "Amen."),
+        ("dismissal", "Abençoe."),
     ]
 
 
@@ -439,3 +440,61 @@ def test_the_gloria_the_hour_prints_is_used_for_the_psalms_that_lack_it():
             groups[s["id"].split("_")[0]] = groups.get(s["id"].split("_")[0], "") + " " + s["raw_text"]
     assert len(groups) == 3  # the two it lacked, and the one it printed
     assert all("agora e sempre." in text and "Amen." not in text for text in groups.values())  # all in the Hour's own form
+
+
+def test_office_of_readings_follows_the_invitatory_and_keeps_both_readings_apart():
+    office = (
+        f"<h3>{RED('Invocação inicial')}</h3><p>{RED('V.')} Deus, vinde.</p>"
+        f"<h3>{RED('Primeira leitura')}</h3><p>Do Livro de Isaías</p><p>Texto um.</p>"
+        f"<h3>{RED('Segunda leitura')}</h3><p>Texto dois.</p>"
+    )
+    parts = [{"title": t, "verses": [{"order": 1, "text": h}]} for t, h in (("Invitatório", INVITATORY), ("Ofício de Leitura", office))]
+    sections = build({"masses": [{"date": "2026-12-05"}], "memories": [{"parts": parts}]}, "2026-12-05", "leitura")["sections"]
+    assert not any(s["type"] == "invocation" for s in sections)
+    readings = [s for s in sections if s["type"] in ("reading", "lesson")]
+    assert [s["raw_text"] for s in readings] == ["Do Livro de Isaías", "Texto um.", "Texto dois."]
+    assert [s["pause_after_ms"] for s in readings][1:] == [2500, 2500]
+
+
+def test_a_long_paragraph_is_cut_at_sentence_ends():
+    from from_liturgy import split_long
+    text = " ".join(f"Frase número {i} do texto." for i in range(80))
+    chunks = split_long(text)
+    assert len(chunks) > 1 and all(len(c) < 700 for c in chunks) and " ".join(chunks) == text
+
+
+def test_completas_leaves_out_the_marian_antiphons_which_the_season_chooses():
+    html = (
+        f"<h3>{RED('Oração')}</h3><p>Iluminai.</p><p>{RED('V.')} Boa noite.<br />{RED('R.')} Amen.</p>"
+        f"<p>{RED('Antífonas à bem-aventurada virgem Maria')}</p><p>{RED('I')}<br />Salve, Rainha.</p><p>{RED('II')}<br />Santa Mãe.</p>"
+    )
+    texts = [t for _, t in sections_from_html(html, "Completas")]
+    assert "Iluminai." in texts and not any("Salve" in t or "Santa Mãe" in t for t in texts)
+    parts = [{"title": "Compl. dep. Vésp. II", "verses": [{"order": 1, "text": html}]}]
+    assert build({"masses": [{"date": "2026-12-13"}], "memories": [{"parts": parts}]}, "2026-12-13", "completas")["sections"]
+
+
+def test_every_closing_prayer_is_answered_amen():
+    from from_liturgy import number
+    html = f"<h3>{RED('Oração')}</h3><p>Iluminai. Por Cristo nosso Senhor.</p><p>{RED('V.')} Boa noite.<br />{RED('R.')} Amen.</p>"
+    blocks = sections_from_html(html, "Completas")
+    assert [k for k, _ in blocks] == ["oremos", "prayer", "amen", "prayer"]  # the second already ends with the printed response
+    amen = [s for s in number(blocks) if s["type"] == "amen"]
+    assert amen and number(blocks)[1]["pause_after_ms"] < 1000
+
+
+def test_a_citation_is_never_cut_in_two():
+    from from_liturgy import split_long
+    text = " ".join(["Uma frase comprida do texto lido em voz alta."] * 13) + " Deus amou o mundo (cf. Jo 3, 16. 18) e deu-nos o Filho. " + " ".join(["Outra frase."] * 30)
+    assert any("(cf. Jo 3, 16. 18)" in c for c in split_long(text))
+
+
+def test_cuts_avoid_abbreviations_closing_quotes_and_a_lone_citation():
+    from from_liturgy import split_long
+    filler = " ".join(["Uma frase comprida do texto lido em voz alta."] * 12)
+    for tail, whole in (
+        (" Como ensina S. Paulo aos Romanos, a fé vem da escuta.", "S. Paulo"),
+        (" Ele disse «Vinde» e continuou a ensinar a todos os que o ouviam.", "«Vinde» e"),
+        (" Deus amou o mundo. (Jo 3, 16).", "mundo. (Jo 3, 16)."),
+    ):
+        assert any(whole in c for c in split_long(filler + tail)), tail
