@@ -280,6 +280,25 @@ function buildCanonicalHours(rawParts: LiturgyHourPart[]): HourMoment[] {
     return moments;
 }
 
+// Sticks to the top once playback starts, and stays through pauses until it ends (bounded by its verse block).
+function VerseAudio({ url, top }: { url: string; top?: string }) {
+    const [playing, setPlaying] = useState(false)
+    return (
+        <audio
+            controls
+            preload="none"
+            src={url}
+            onPlay={() => setPlaying(true)}
+            onEnded={() => setPlaying(false)}
+            onError={() => setPlaying(false)}
+            className={`w-full h-10 mb-3 ${playing ? `sticky z-20 ${top === undefined ? 'top-24' : ''}` : ''}`}
+            style={playing && top !== undefined ? { top } : undefined}
+        >
+            <a href={url}>Ouvir áudio</a>
+        </audio>
+    )
+}
+
 export default function LiturgiaHoras() {
     const navigate = useNavigate();
     // From lg the sidebar carries the title, so the header is not rendered at
@@ -584,13 +603,15 @@ export default function LiturgiaHoras() {
         window.addEventListener('resize', later);
         return () => { watch.disconnect(); window.removeEventListener('resize', later); cancelAnimationFrame(frame); };
     }, [hasSidebar, loading]);
-    const hourAudio = (className = '', style?: CSSProperties) => audioSrc && (
+    const [dockShown, setDockShown] = useState(false);
+    const hourAudio = (className = '', style?: CSSProperties, onShown?: (shown: boolean) => void) => audioSrc && (
         <HourAudio
             key={audioSrc}
             src={audioSrc}
             label={activeHour === 'intermedia' ? 'Sexta' : selectedMoment?.label ?? ''}
             className={className}
             style={style}
+            onShown={onShown}
         />
     );
 
@@ -889,7 +910,7 @@ export default function LiturgiaHoras() {
                                 </div>
                             )}
 
-                            {!hasSidebar && hourAudio('sticky z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 bg-[rgb(var(--app-bg))]', { top: dockTop })}
+                            {!hasSidebar && hourAudio('sticky z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 bg-[rgb(var(--app-bg))]', { top: dockTop }, setDockShown)}
 
                             {/* Content */}
                             <div className="flex-1">
@@ -1083,15 +1104,9 @@ export default function LiturgiaHoras() {
                                                         <div className="space-y-4">
                                                             {[...part.verses].sort((a, b) => a.order - b.order).map(verse => (
                                                                 <div key={verse.id}>
+                                                                    {/* Below lg, clear the title bar and the docked hour player (3.5rem, as it follows the text size) when it is shown. */}
                                                                     {verse.audio_url && (
-                                                                        <audio
-                                                                            controls
-                                                                            preload="none"
-                                                                            src={verse.audio_url}
-                                                                            className="w-full h-10 mb-3"
-                                                                        >
-                                                                            <a href={verse.audio_url}>Ouvir áudio</a>
-                                                                        </audio>
+                                                                        <VerseAudio url={verse.audio_url} top={hasSidebar ? undefined : `calc(${dockTop}px + ${dockShown ? '3.5rem' : '0px'})`} />
                                                                     )}
                                                                     <ApiHtml html={verse.text} />
                                                                 </div>

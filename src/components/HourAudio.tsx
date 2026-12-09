@@ -4,8 +4,9 @@ import { leavePlayback, playbackWaiting, recordingExists, takePlayback } from "@
 /**
  * The player for an Hour's reading, shown only when its file exists. Give it `key={src}`.
  * `className` and `style` are for the box around it, so whatever they add goes when the player does.
+ * `onShown` reports whether the box is on screen, for layout that has to clear it.
  */
-export function HourAudio({ src, label, className = "", style }: { src: string; label: string; className?: string; style?: CSSProperties }) {
+export function HourAudio({ src, label, className = "", style, onShown }: { src: string; label: string; className?: string; style?: CSSProperties; onShown?: (shown: boolean) => void }) {
     const [available, setAvailable] = useState(false);
     const audio = useRef<HTMLAudioElement>(null);
     useEffect(() => {
@@ -30,6 +31,10 @@ export function HourAudio({ src, label, className = "", style }: { src: string; 
         }
         return () => leavePlayback(src, element.currentTime, !element.paused && !element.ended);
     }, [available, src]);
+    useEffect(() => {
+        onShown?.(available);
+        return () => onShown?.(false);
+    }, [available, onShown]);
     if (!available) return null;
     return (
         <div className={className} style={style}>
