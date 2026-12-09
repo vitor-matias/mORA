@@ -487,3 +487,14 @@ def test_a_citation_is_never_cut_in_two():
     from from_liturgy import split_long
     text = " ".join(["Uma frase comprida do texto lido em voz alta."] * 13) + " Deus amou o mundo (cf. Jo 3, 16. 18) e deu-nos o Filho. " + " ".join(["Outra frase."] * 30)
     assert any("(cf. Jo 3, 16. 18)" in c for c in split_long(text))
+
+
+def test_cuts_avoid_abbreviations_closing_quotes_and_a_lone_citation():
+    from from_liturgy import split_long
+    filler = " ".join(["Uma frase comprida do texto lido em voz alta."] * 12)
+    for tail, whole in (
+        (" Como ensina S. Paulo aos Romanos, a fé vem da escuta.", "S. Paulo"),
+        (" Ele disse «Vinde» e continuou a ensinar a todos os que o ouviam.", "«Vinde» e"),
+        (" Deus amou o mundo. (Jo 3, 16).", "mundo. (Jo 3, 16)."),
+    ):
+        assert any(whole in c for c in split_long(filler + tail)), tail

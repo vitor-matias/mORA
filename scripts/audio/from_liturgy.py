@@ -139,6 +139,7 @@ def verses(stanza: str) -> list[str]:
 
 
 MAX_PIECE = 600
+ABBREVIATION = re.compile(r"(?:^|\s)(?:[A-ZÁÉÍÓÚ]|Sto|Sta|Sr|Sra|Dr|cf|n|nn|v|vv|cap)\.$")
 
 
 def split_long(text: str) -> list[str]:
@@ -146,9 +147,10 @@ def split_long(text: str) -> list[str]:
     if len(text) <= MAX_PIECE:  # untouched, so every existing recording keeps its hash
         return [text]
     units: list[str] = []
-    for sentence in re.split(r"(?<=[.!?»”])\s+", text):
-        # A full stop inside a citation "(cf. Jo 3, 16)" is no sentence end: normalize strips a bracket pair only whole.
-        if units and units[-1].count("(") > units[-1].count(")"):
+    for sentence in re.split(r"(?:(?<=[.!?])|(?<=[.!?][»”]))\s+", text):
+        # Not a sentence end: a full stop inside a citation "(cf. Jo 3, 16)", after an abbreviation ("S. Paulo"),
+        # or before a citation, which normalize strips and would leave a piece of one full stop.
+        if units and (units[-1].count("(") > units[-1].count(")") or ABBREVIATION.search(units[-1]) or sentence.startswith("(")):
             units[-1] += " " + sentence
         else:
             units.append(sentence)
