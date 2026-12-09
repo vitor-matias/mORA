@@ -1,0 +1,2 @@
+# The pipeline is stdlib only (Python 3.11+) and needs ffmpeg with libopus and libmp3lame on PATH.
+pytest

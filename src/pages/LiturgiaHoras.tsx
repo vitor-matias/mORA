@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, type CSSProperties } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronRight, ChevronLeft, ChevronDown, Clock, Cross, BookOpenText, Sunrise, Sun, Sunset, MoonStar, CheckCircle2, RotateCcw, Info } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -17,6 +17,8 @@ import { saintsForDay, hasRenderableOffice, assembleHour, complementSeries, psal
 import type { ProprioEntry } from "@/lib/breviary/proprio";
 import type { ComumDoc } from "@/lib/breviary/comum";
 import { ApiHtml, BreviaryBlocks } from "@/components/BreviaryBlocks";
+import { HourAudio } from "@/components/HourAudio";
+import { hourAudioUrl } from "@/lib/hourAudio";
 import type { AssembledSection } from "@/lib/breviary/assemble";
 
 // "Salmos e cântico do Domingo I." at the commons' Laudes points at Sunday
@@ -301,10 +303,10 @@ export default function LiturgiaHoras() {
     // all rather than hidden with CSS: hidden, it would still portal its back
     // orb and the day into the global top bar, leaving two back buttons.
     const [hasSidebar, setHasSidebar] = useState(
-        () => window.matchMedia('(min-width: 1024px)').matches
+        () => window.matchMedia('(min-width: 64rem)').matches
     );
     useEffect(() => {
-        const mq = window.matchMedia('(min-width: 1024px)');
+        const mq = window.matchMedia('(min-width: 64rem)');
         const onChange = () => setHasSidebar(mq.matches);
         mq.addEventListener('change', onChange);
         // Re-read on subscribe, rather than trusting the initializer alone:
@@ -577,6 +579,37 @@ export default function LiturgiaHoras() {
     }, [assembledBase, complement, useComplement, complementDoc]);
 
     const altActive = altOffice !== null;
+    // The recording reads the day's office, so a saint's or the Defuntos' office has none.
+    const audioSrc = altActive ? null
+        : hourAudioUrl(import.meta.env.VITE_AUDIO_BASE_URL, selectedDateStr, activeHour, activeSubHour);
+    // One player, kept on screen: below lg it sits in the reading and docks under the collapsed title bar once
+    // scrolled; from lg it is in the sticky sidebar. Where the bar ends is measured, as its height follows the text size.
+    const [dockTop, setDockTop] = useState(0);
+    useEffect(() => {
+        const header = document.querySelector<HTMLElement>('header.page-header');
+        if (!header) return;
+        // The collapsed bar's frosted layer ends --bar-shift above the header's own box, and the text must not show in between.
+        const measure = () => {
+            const style = getComputedStyle(header);
+            setDockTop(Math.round(parseFloat(style.top) + header.offsetHeight - (parseFloat(style.getPropertyValue('--bar-shift')) || 0)));
+        };
+        const watch = new ResizeObserver(measure);
+        watch.observe(header);
+        // The header works out --bar-shift when the window changes, which can be after its own size has.
+        let frame = 0;
+        const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
+        window.addEventListener('resize', later);
+        return () => { watch.disconnect(); window.removeEventListener('resize', later); cancelAnimationFrame(frame); };
+    }, [hasSidebar, loading]);
+    const hourAudio = (className = '', style?: CSSProperties) => audioSrc && (
+        <HourAudio
+            key={audioSrc}
+            src={audioSrc}
+            label={activeHour === 'intermedia' ? 'Sexta' : selectedMoment?.label ?? ''}
+            className={className}
+            style={style}
+        />
+    );
 
     // Hands-free scrolling through the hour, same as the Missa page. The key
     // covers everything that changes the page height, so `atPageEnd` is
@@ -783,6 +816,9 @@ export default function LiturgiaHoras() {
                             </ul>
                         </nav>
 
+                        {/* Only here from lg: below it the header carries the player, and a hidden second one would keep playing unseen. */}
+                        {hasSidebar && hourAudio()}
+
                         <div className="flex flex-col gap-2">
                             <AutoScrollSpeedRow scroll={scroll} />
                             <AutoScrollButton scroll={scroll} />
@@ -869,6 +905,8 @@ export default function LiturgiaHoras() {
                                     </p>
                                 </div>
                             )}
+
+                            {!hasSidebar && hourAudio('sticky z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 bg-[rgb(var(--app-bg))]', { top: dockTop })}
 
                             {/* Content */}
                             <div className="flex-1">
