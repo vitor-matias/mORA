@@ -442,7 +442,7 @@ def test_the_gloria_the_hour_prints_is_used_for_the_psalms_that_lack_it():
     assert all("agora e sempre." in text and "Amen." not in text for text in groups.values())  # all in the Hour's own form
 
 
-def test_office_of_readings_follows_the_invitatory_and_keeps_both_readings_apart():
+def test_office_of_readings_has_no_invitatory_opens_with_its_invocation_and_keeps_both_readings_apart():
     office = (
         f"<h3>{RED('Invocação inicial')}</h3><p>{RED('V.')} Deus, vinde.</p>"
         f"<h3>{RED('Primeira leitura')}</h3><p>Do Livro de Isaías</p><p>Texto um.</p>"
@@ -450,7 +450,7 @@ def test_office_of_readings_follows_the_invitatory_and_keeps_both_readings_apart
     )
     parts = [{"title": t, "verses": [{"order": 1, "text": h}]} for t, h in (("Invitatório", INVITATORY), ("Ofício de Leitura", office))]
     sections = build({"masses": [{"date": "2026-12-05"}], "memories": [{"parts": parts}]}, "2026-12-05", "leitura")["sections"]
-    assert not any(s["type"] == "invocation" for s in sections)
+    assert sections[0]["type"] == "invocation" and not any(s["type"] == "invitatory" for s in sections)
     readings = [s for s in sections if s["type"] in ("reading", "lesson")]
     assert [s["raw_text"] for s in readings] == ["Do Livro de Isaías", "Texto um.", "Texto dois."]
     assert [s["pause_after_ms"] for s in readings][1:] == [2500, 2500]
