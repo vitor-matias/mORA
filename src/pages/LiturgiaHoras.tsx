@@ -278,6 +278,23 @@ function buildCanonicalHours(rawParts: LiturgyHourPart[]): HourMoment[] {
     return moments;
 }
 
+// Sticks to the top once playback starts, and stays through pauses until it ends (bounded by its verse block).
+function VerseAudio({ url }: { url: string }) {
+    const [playing, setPlaying] = useState(false)
+    return (
+        <audio
+            controls
+            preload="none"
+            src={url}
+            onPlay={() => setPlaying(true)}
+            onEnded={() => setPlaying(false)}
+            className={`w-full h-10 mb-3 ${playing ? 'sticky top-24 z-20' : ''}`}
+        >
+            <a href={url}>Ouvir áudio</a>
+        </audio>
+    )
+}
+
 export default function LiturgiaHoras() {
     const navigate = useNavigate();
     // From lg the sidebar carries the title, so the header is not rendered at
@@ -1046,14 +1063,7 @@ export default function LiturgiaHoras() {
                                                             {[...part.verses].sort((a, b) => a.order - b.order).map(verse => (
                                                                 <div key={verse.id}>
                                                                     {verse.audio_url && (
-                                                                        <audio
-                                                                            controls
-                                                                            preload="none"
-                                                                            src={verse.audio_url}
-                                                                            className="w-full h-10 mb-3"
-                                                                        >
-                                                                            <a href={verse.audio_url}>Ouvir áudio</a>
-                                                                        </audio>
+                                                                        <VerseAudio url={verse.audio_url} />
                                                                     )}
                                                                     <ApiHtml html={verse.text} />
                                                                 </div>
