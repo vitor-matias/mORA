@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch one day's Office of Readings or Laudes (each with the Invitatory), Sexta or Vespers and write the sections JSON generate_audio.py reads.
+"""Fetch one day's Office of Readings, Laudes (with the Invitatory), Sexta or Vespers and write the sections JSON generate_audio.py reads.
 
 The output holds copyrighted liturgical text: data/liturgy/ is git ignored.
 """
@@ -32,7 +32,7 @@ HOURS = {
     # On Sundays and solemnities the feed names it after the Vespers it follows.
     "completas": (("Completas", "Compl. dep. Vésp. I", "Compl. dep. Vésp. II"),),
     # Last: it is the longest, and a job cut off at its time limit must not cost the Hours already working.
-    "leitura": (("Invitatório",), ("Ofício de Leitura",)),
+    "leitura": (("Ofício de Leitura",),),
 }
 # Consecutive blocks of these share a number; each stanza or intercession is its own section, so it gets a pause.
 GROUPED = {"hymn", "psalm", "canticle", "preces", "reading", "lesson"}
@@ -324,7 +324,7 @@ def build(day: dict, date: str, hour: str = "laudes") -> dict:
     sections = []
     for title in chosen:
         found = sections_from_html(htmls[title], title, gloria)
-        if title in ("Laudes", "Ofício de Leitura"):
+        if title == "Laudes":
             # The opening versicle is omitted when the Hour begins with the Invitatory.
             found = [s for s in found if s[0] != "invocation"]
         if not found:
