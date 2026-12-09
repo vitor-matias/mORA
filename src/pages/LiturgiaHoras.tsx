@@ -582,9 +582,9 @@ export default function LiturgiaHoras() {
 
     const altActive = altOffice !== null;
     // The recording reads the day's office, so it is hidden where the page shows other text: the assembled
-    // hours of a saint's or the Defuntos' office (and while they load), and the Defuntos' Sunday Completas.
+    // hours of a saint's or the Defuntos' office (and while they load), and the Defuntos' Sunday Completas once it is shown.
     // An hour with no alternative text (none, or no sections) shows the day's office, so its recording fits.
-    const audioSrc = altActive && (assembledBase === undefined || (assembledBase?.sections.length ?? 0) > 0 || (altOffice === 'defuntos' && activeHour === 'completas')) ? null
+    const audioSrc = altActive && (assembledBase === undefined || (assembledBase?.sections.length ?? 0) > 0 || (altOffice === 'defuntos' && activeHour === 'completas' && sundayCompline)) ? null
         : hourAudioUrl(import.meta.env.VITE_AUDIO_BASE_URL, selectedDateStr, activeHour, activeSubHour);
     // One player, kept on screen: below lg it sits in the reading and docks under the collapsed title bar once
     // scrolled; from lg it is in the sticky sidebar. Where the bar ends is measured, as its height follows the text size.
