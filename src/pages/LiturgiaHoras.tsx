@@ -281,7 +281,7 @@ function buildCanonicalHours(rawParts: LiturgyHourPart[]): HourMoment[] {
 }
 
 // Sticks to the top once playback starts, and stays through pauses until it ends (bounded by its verse block).
-function VerseAudio({ url }: { url: string }) {
+function VerseAudio({ url, top }: { url: string; top?: number }) {
     const [playing, setPlaying] = useState(false)
     return (
         <audio
@@ -290,7 +290,8 @@ function VerseAudio({ url }: { url: string }) {
             src={url}
             onPlay={() => setPlaying(true)}
             onEnded={() => setPlaying(false)}
-            className={`w-full h-10 mb-3 ${playing ? 'sticky top-24 z-20' : ''}`}
+            className={`w-full h-10 mb-3 ${playing ? `sticky z-20 ${top === undefined ? 'top-24' : ''}` : ''}`}
+            style={playing && top !== undefined ? { top } : undefined}
         >
             <a href={url}>Ouvir áudio</a>
         </audio>
@@ -1101,7 +1102,8 @@ export default function LiturgiaHoras() {
                                                             {[...part.verses].sort((a, b) => a.order - b.order).map(verse => (
                                                                 <div key={verse.id}>
                                                                     {verse.audio_url && (
-                                                                        <VerseAudio url={verse.audio_url} />
+                                                                        {/* Below lg, clear the title bar and the docked hour player (~56px). */}
+                                                                        <VerseAudio url={verse.audio_url} top={hasSidebar ? undefined : dockTop + (audioSrc ? 56 : 0)} />
                                                                     )}
                                                                     <ApiHtml html={verse.text} />
                                                                 </div>
