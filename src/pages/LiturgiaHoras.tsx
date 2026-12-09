@@ -290,6 +290,7 @@ function VerseAudio({ url, top }: { url: string; top?: string }) {
             src={url}
             onPlay={() => setPlaying(true)}
             onEnded={() => setPlaying(false)}
+            onError={() => setPlaying(false)}
             className={`w-full h-10 mb-3 ${playing ? `sticky z-20 ${top === undefined ? 'top-24' : ''}` : ''}`}
             style={playing && top !== undefined ? { top } : undefined}
         >
