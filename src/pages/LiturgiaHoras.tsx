@@ -602,13 +602,15 @@ export default function LiturgiaHoras() {
         window.addEventListener('resize', later);
         return () => { watch.disconnect(); window.removeEventListener('resize', later); cancelAnimationFrame(frame); };
     }, [hasSidebar, loading]);
-    const hourAudio = (className = '', style?: CSSProperties) => audioSrc && (
+    const [dockShown, setDockShown] = useState(false);
+    const hourAudio = (className = '', style?: CSSProperties, onShown?: (shown: boolean) => void) => audioSrc && (
         <HourAudio
             key={audioSrc}
             src={audioSrc}
             label={activeHour === 'intermedia' ? 'Sexta' : selectedMoment?.label ?? ''}
             className={className}
             style={style}
+            onShown={onShown}
         />
     );
 
@@ -907,7 +909,7 @@ export default function LiturgiaHoras() {
                                 </div>
                             )}
 
-                            {!hasSidebar && hourAudio('sticky z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 bg-[rgb(var(--app-bg))]', { top: dockTop })}
+                            {!hasSidebar && hourAudio('sticky z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 bg-[rgb(var(--app-bg))]', { top: dockTop }, setDockShown)}
 
                             {/* Content */}
                             <div className="flex-1">
@@ -1101,9 +1103,9 @@ export default function LiturgiaHoras() {
                                                         <div className="space-y-4">
                                                             {[...part.verses].sort((a, b) => a.order - b.order).map(verse => (
                                                                 <div key={verse.id}>
+                                                                    {/* Below lg, clear the title bar and the docked hour player (~56px) when it is shown. */}
                                                                     {verse.audio_url && (
-                                                                        {/* Below lg, clear the title bar and the docked hour player (~56px). */}
-                                                                        <VerseAudio url={verse.audio_url} top={hasSidebar ? undefined : dockTop + (audioSrc ? 56 : 0)} />
+                                                                        <VerseAudio url={verse.audio_url} top={hasSidebar ? undefined : dockTop + (dockShown ? 56 : 0)} />
                                                                     )}
                                                                     <ApiHtml html={verse.text} />
                                                                 </div>
