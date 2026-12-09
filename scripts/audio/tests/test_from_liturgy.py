@@ -481,3 +481,9 @@ def test_every_closing_prayer_is_answered_amen():
     assert [k for k, _ in blocks] == ["oremos", "prayer", "amen", "prayer"]  # the second already ends with the printed response
     amen = [s for s in number(blocks) if s["type"] == "amen"]
     assert amen and number(blocks)[1]["pause_after_ms"] < 1000
+
+
+def test_a_citation_is_never_cut_in_two():
+    from from_liturgy import split_long
+    text = " ".join(["Uma frase comprida do texto lido em voz alta."] * 13) + " Deus amou o mundo (cf. Jo 3, 16. 18) e deu-nos o Filho. " + " ".join(["Outra frase."] * 30)
+    assert any("(cf. Jo 3, 16. 18)" in c for c in split_long(text))

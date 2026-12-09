@@ -145,8 +145,15 @@ def split_long(text: str) -> list[str]:
     """Cut a long paragraph (a patristic reading runs to thousands of characters) at sentence ends, into pieces under MAX_PIECE where it can."""
     if len(text) <= MAX_PIECE:  # untouched, so every existing recording keeps its hash
         return [text]
-    out: list[str] = []
+    units: list[str] = []
     for sentence in re.split(r"(?<=[.!?»”])\s+", text):
+        # A full stop inside a citation "(cf. Jo 3, 16)" is no sentence end: normalize strips a bracket pair only whole.
+        if units and units[-1].count("(") > units[-1].count(")"):
+            units[-1] += " " + sentence
+        else:
+            units.append(sentence)
+    out: list[str] = []
+    for sentence in units:
         if out and len(out[-1]) + len(sentence) < MAX_PIECE:
             out[-1] += " " + sentence
         else:
