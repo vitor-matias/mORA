@@ -116,7 +116,7 @@ describe('SCROLL_LEVELS', () => {
 
     it('gives each fraction that fraction of the pace labelled 1', () => {
         const base = SCROLL_LEVELS.find((level) => level.label === '1')!.pps;
-        const fractions: [string, number][] = [['¼', 1 / 4], ['⅓', 1 / 3], ['½', 1 / 2], ['¾', 3 / 4]];
+        const fractions: [string, number][] = [['¼', 1 / 4], ['⅓', 1 / 3], ['½', 1 / 2], ['⅗', 3 / 5], ['¾', 3 / 4]];
         fractions.forEach(([label, fraction]) => {
             expect(SCROLL_LEVELS.find((level) => level.label === label)!.pps).toBeCloseTo(base * fraction, 5);
         });
