@@ -392,6 +392,7 @@ export const SCROLL_LEVELS = [
     { label: '¼', pps: BASE_PPS / 4 },
     { label: '⅓', pps: BASE_PPS / 3 },
     { label: '½', pps: BASE_PPS / 2 },
+    { label: '⅗', pps: (BASE_PPS * 3) / 5 },
     { label: '¾', pps: (BASE_PPS * 3) / 4 },
     { label: '1', pps: BASE_PPS },
     { label: '2', pps: 42 },
@@ -399,7 +400,7 @@ export const SCROLL_LEVELS = [
 ] as const;
 
 /** A chosen speed, stored by label rather than by position in SCROLL_LEVELS:
-    levels get inserted (¼, ⅓ and ¾ all arrived after the first release) and a
+    levels get inserted (¼, ⅓, ⅗ and ¾ all arrived after the first release) and a
     stored index would quietly mean a slower pace every time one did. */
 export type AutoScrollSpeed = typeof SCROLL_LEVELS[number]['label'];
 
