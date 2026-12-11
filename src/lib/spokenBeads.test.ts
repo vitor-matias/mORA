@@ -34,6 +34,12 @@ describe('spokenRecordings', () => {
         expect(new Set(all.map((r) => r.fingerprint)).size).toBe(all.length);
     });
 
+    it('tells the voice how to say "mulheres", without touching the screen', () => {
+        const spoken = all.flatMap((r) => r.steps.flatMap((s) => s.texts));
+        expect(spoken.some((t) => /\bmulheres\b/.test(t))).toBe(false);
+        expect(spoken.filter((t) => t.includes('entre as mulhérs'))).not.toHaveLength(0);
+    });
+
     it('repeats what is said several times', () => {
         expect(said('divina-misericordia').filter((t) => t.startsWith('Deus santo'))).toHaveLength(3);
     });
