@@ -7,10 +7,12 @@ import { useEffect, useState, type DependencyList } from "react";
 export function useDockTop(deps: DependencyList): number {
     const [dockTop, setDockTop] = useState(0);
     useEffect(() => {
-        const header = document.querySelector<HTMLElement>('header.page-header');
+        const header = document.querySelector<HTMLElement>('header[data-page-header]');
         if (!header) return;
         // The collapsed bar's frosted layer ends --bar-shift above the header's own box, and the text must not show in between.
         const measure = () => {
+            // From xl it does not collapse; it is still watched, for a window narrowed later.
+            if (!header.classList.contains('page-header')) return;
             const style = getComputedStyle(header);
             setDockTop(Math.round(parseFloat(style.top) + header.offsetHeight - (parseFloat(style.getPropertyValue('--bar-shift')) || 0)));
         };

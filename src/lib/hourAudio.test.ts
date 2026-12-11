@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { beadAt, beadAudioUrl, beadStarts, hourAudioUrl, leavePlayback, playbackWaiting, recordingExists, takePlayback } from './hourAudio';
+import { beadAt, beadCuesUrl, beadTrack, hourAudioUrl, leavePlayback, playbackWaiting, recordingExists, takePlayback } from './hourAudio';
 
 describe('hourAudioUrl', () => {
     const base = 'https://audio.example/';
@@ -73,20 +73,26 @@ describe('playback hand-over', () => {
 });
 
 describe('bead recordings', () => {
-    const cues = { fingerprint: 'f1', steps: [{ id: 'a', start: 0 }, { id: 'b', start: 4.5 }] };
-    const made = (fingerprint: string, ...ids: string[]) => ({ fingerprint, steps: ids.map((id) => ({ id })) });
+    const cues = { audio: 'x-0a1b.mp3', fingerprint: 'f1', steps: [{ id: 'a', start: 0 }, { id: 'b', start: 4.5 }] };
+    const made = (fingerprint: string, ...ids: string[]) => ({ id: 'x', fingerprint, steps: ids.map((id) => ({ id })) });
 
-    it('names the file, or nothing without a host', () => {
-        expect(beadAudioUrl('https://audio.example/', 'lagrimas')).toBe('https://audio.example/audio/beads/lagrimas.mp3');
-        expect(beadAudioUrl('', 'lagrimas')).toBeNull();
+    it('names the timing file, or nothing without a host', () => {
+        expect(beadCuesUrl('https://audio.example/', 'lagrimas')).toBe('https://audio.example/audio/beads/lagrimas.json');
+        expect(beadCuesUrl('', 'lagrimas')).toBeNull();
     });
 
     it('rejects cues of other beads or older texts', () => {
-        expect(beadStarts(cues, made('f1', 'a', 'b'))).toEqual([0, 4.5]);
-        expect(beadStarts(cues, made('f2', 'a', 'b'))).toBeNull();
-        expect(beadStarts(cues, made('f1', 'a', 'c'))).toBeNull();
-        expect(beadStarts(cues, made('f1', 'a'))).toBeNull();
-        expect(beadStarts(null, made('f1', 'a'))).toBeNull();
+        expect(beadTrack(cues, made('f1', 'a', 'b'))).toEqual({ audio: 'x-0a1b.mp3', starts: [0, 4.5] });
+        expect(beadTrack(cues, made('f2', 'a', 'b'))).toBeNull();
+        expect(beadTrack(cues, made('f1', 'a', 'c'))).toBeNull();
+        expect(beadTrack(cues, made('f1', 'a'))).toBeNull();
+        expect(beadTrack(null, made('f1', 'a'))).toBeNull();
+    });
+
+    it('takes only a file of its own beside the timing file', () => {
+        for (const audio of [undefined, 'y-0a1b.mp3', 'x-../y.mp3', 'https://other.example/x-1.mp3']) {
+            expect(beadTrack({ ...cues, audio }, made('f1', 'a', 'b'))).toBeNull();
+        }
     });
 
     it('finds the bead at a time, allowing a seek that lands just short', () => {

@@ -4,12 +4,14 @@
     uv run --no-project --env-file scripts/audio/fish.env.local python scripts/audio/beads.py --only terco-gozosos
 
 The texts are beads.json, written from the app's own (src/lib/spokenBeads.ts) and checked against them by its test.
-Writes public/audio/beads/<id>.mp3 and <id>.json. Audio that already exists is not requested again.
+Writes public/audio/beads/<id>-<hash of the audio>.mp3, and <id>.json naming it with the time of each bead. Audio that already exists is not requested again.
 With R2_BUCKET set (see r2.py), it is fetched from and saved to the bucket.
 """
 
 import argparse
+import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -54,14 +56,20 @@ def record(recording: dict, root: Path = REPO_ROOT) -> None:
     if r2.enabled():
         r2.push_file(listing, public)
     manifest, synthesized = synthesize(data, render, root)
-    output = public / "audio" / "beads" / f"{name}.mp3"
-    starts = join(manifest, output, public, timed=True)
+    folder = public / "audio" / "beads"
+    joined = folder / f"{name}.mp3"
+    starts = join(manifest, joined, public, timed=True)
     times = cues(manifest, starts, recording["fingerprint"])
     if [s["id"] for s in times["steps"]] != [s["id"] for s in recording["steps"]]:
         raise ValueError(f"{name}: a bead has nothing to say, so the app would not show the player")
-    write_json(output.with_suffix(".json"), times)
+    # A name of its own for each recording, so the timing file can never be paired with other audio.
+    # shortcut: replaced recordings stay in the bucket (some 10 MB each), delete them by hand if they pile up.
+    audio = folder / f"{name}-{hashlib.sha256(joined.read_bytes()).hexdigest()[:12]}.mp3"
+    os.replace(joined, audio)
+    timing = folder / f"{name}.json"
+    write_json(timing, {"audio": audio.name, **times})
     if r2.enabled():
-        for path in (output, output.with_suffix(".json")):
+        for path in (audio, timing):  # the audio first: the timing file is what points the app at it
             r2.push_file(path, public)
     print(f"{name}: {synthesized} synthesized, {len(manifest['tracks']) - synthesized} reused", flush=True)
 

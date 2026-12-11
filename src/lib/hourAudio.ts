@@ -18,21 +18,29 @@ export function hourAudioUrl(
     return `${host.replace(/\/+$/, '')}/audio/hours/${date}-${name}.mp3`;
 }
 
-/** The recording of the Terço (`terco-<mistérios>`) or of a Coroa (its id); see scripts/audio/beads.py. */
-export function beadAudioUrl(base: string | undefined, id: string): string | null {
+/**
+ * The timing file of the recording of the Terço (`terco-<mistérios>`) or of a Coroa (its id); see
+ * scripts/audio/beads.py.
+ */
+export function beadCuesUrl(base: string | undefined, id: string): string | null {
     const host = base?.trim();
-    return host ? `${host.replace(/\/+$/, '')}/audio/beads/${id}.mp3` : null;
+    return host ? `${host.replace(/\/+$/, '')}/audio/beads/${id}.json` : null;
 }
 
 /**
- * The start of each bead, from the file beside a recording. Null unless the recording was made from exactly
- * today's texts: an older one would say the old words, or move the beads wrongly.
+ * The audio file a timing file names (beside it), and the start of each bead in it. Null unless the recording
+ * was made from exactly today's texts: an older one would say the old words, or move the beads wrongly.
  */
-export function beadStarts(cues: unknown, recording: { fingerprint: string; steps: { id: string }[] }): number[] | null {
-    const { fingerprint, steps } = (cues ?? {}) as { fingerprint?: unknown; steps?: { id?: unknown; start?: unknown }[] };
+export function beadTrack(
+    cues: unknown,
+    recording: { id: string; fingerprint: string; steps: { id: string }[] },
+): { audio: string; starts: number[] } | null {
+    const { audio, fingerprint, steps } = (cues ?? {}) as { audio?: unknown; fingerprint?: unknown; steps?: { id?: unknown; start?: unknown }[] };
+    // Only a file of this recording, beside the timing file.
+    if (typeof audio !== 'string' || !audio.startsWith(`${recording.id}-`) || !/^[a-z0-9-]+\.mp3$/.test(audio)) return null;
     if (fingerprint !== recording.fingerprint || !Array.isArray(steps) || steps.length !== recording.steps.length) return null;
     return steps.every((s, i) => s?.id === recording.steps[i].id && typeof s.start === 'number')
-        ? steps.map((s) => s.start as number) : null;
+        ? { audio, starts: steps.map((s) => s.start as number) } : null;
 }
 
 /** The bead being said at `time`. A seek can land a few frames early, hence the margin. */

@@ -1,3 +1,5 @@
+import json
+import re
 import shutil
 
 import pytest
@@ -48,3 +50,15 @@ def test_a_bead_with_nothing_to_say_is_refused(monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="nothing to say"):
         beads.record(silent, tmp_path)
     assert not (tmp_path / "public" / "audio" / "beads" / "x.json").exists()
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+def test_the_timing_file_names_its_own_audio(monkeypatch, tmp_path):
+    monkeypatch.setattr(beads, "render", lambda text, voice, targets: tone(targets[0]))
+    folder = tmp_path / "public" / "audio" / "beads"
+    named = []
+    for texts in (["Um."], ["Um.", "Dois."]):
+        beads.record({"id": "x", "fingerprint": "f", "steps": [{"id": "a", "texts": texts}]}, tmp_path)
+        named.append(json.loads((folder / "x.json").read_text())["audio"])
+    assert re.fullmatch(r"x-[0-9a-f]{12}\.mp3", named[0]) and named[0] != named[1]
+    assert all((folder / name).is_file() for name in named)  # a reader of the older timings still has its audio

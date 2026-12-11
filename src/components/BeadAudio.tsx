@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HourAudio } from "@/components/HourAudio";
-import { beadAt, beadAudioUrl, beadStarts } from "@/lib/hourAudio";
+import { beadAt, beadCuesUrl, beadTrack } from "@/lib/hourAudio";
 import { useDockTop } from "@/lib/useDockTop";
 import type { SpokenRecording } from "@/lib/spokenTerco";
 
@@ -8,26 +8,28 @@ import type { SpokenRecording } from "@/lib/spokenTerco";
  * The spoken Terço or Coroa: the beads follow the recording, and turning a bead by hand moves the recording
  * to it. Shows nothing until both the recording and its bead times exist.
  */
-export function BeadAudio({ recording, label, stepIndex, onStep, onEnded }: {
+export function BeadAudio({ recording, label, stepIndex, onStep, onPlaying, onEnded }: {
     recording: SpokenRecording;
     label: string;
     stepIndex: number;
     onStep: (index: number) => void;
+    onPlaying?: () => void;
     onEnded?: () => void;
 }) {
-    const url = beadAudioUrl(import.meta.env.VITE_AUDIO_BASE_URL, recording.id);
+    const url = beadCuesUrl(import.meta.env.VITE_AUDIO_BASE_URL, recording.id);
     const [cues, setCues] = useState<unknown>(null);
     useEffect(() => {
         if (!url) return;
         const request = new AbortController();
-        fetch(url.replace(/mp3$/, "json"), { cache: "no-cache", signal: request.signal })
+        fetch(url, { cache: "no-cache", signal: request.signal })
             .then((response) => (response.ok ? response.json() : null))
             .then(setCues)
             .catch(() => {}); // no recording, or offline: the beads are turned by hand
         return () => request.abort();
     }, [url]);
 
-    const starts = beadStarts(cues, recording);
+    const track = beadTrack(cues, recording);
+    const starts = track?.starts ?? null;
     const audio = useRef<HTMLAudioElement>(null);
     const startsKey = starts?.join();
     const latest = useRef(starts);
@@ -43,9 +45,8 @@ export function BeadAudio({ recording, label, stepIndex, onStep, onEnded }: {
 
     const dockTop = useDockTop([]);
 
-    if (!url || !starts) return null;
-    // A new recording of the same text must not be heard from the browser's cache against the new times.
-    const src = `${url}?v=${starts.at(-1)}`;
+    if (!url || !track || !starts) return null;
+    const src = url.replace(/[^/]+$/, track.audio);
     return (
         <HourAudio
             src={src}
@@ -64,6 +65,7 @@ export function BeadAudio({ recording, label, stepIndex, onStep, onEnded }: {
                     const index = beadAt(starts, e.currentTarget.currentTime);
                     if (index !== stepIndex) onStep(index);
                 },
+                onPlaying,
                 onEnded,
             }}
         />

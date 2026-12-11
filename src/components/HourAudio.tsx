@@ -7,7 +7,7 @@ import { leavePlayback, playbackWaiting, recordingExists, takePlayback } from "@
  * `onShown` reports whether the box is on screen, for layout that has to clear it.
  * `events` are for a page that follows the playback.
  */
-export function HourAudio({ src, label, className = "", style, onShown, events }: { src: string; label: string; className?: string; style?: CSSProperties; onShown?: (shown: boolean) => void; events?: Pick<AudioHTMLAttributes<HTMLAudioElement>, "onLoadedMetadata" | "onTimeUpdate" | "onEnded"> }) {
+export function HourAudio({ src, label, className = "", style, onShown, events }: { src: string; label: string; className?: string; style?: CSSProperties; onShown?: (shown: boolean) => void; events?: Pick<AudioHTMLAttributes<HTMLAudioElement>, "onLoadedMetadata" | "onTimeUpdate" | "onPlaying" | "onEnded"> }) {
     const [available, setAvailable] = useState(false);
     const audio = useRef<HTMLAudioElement>(null);
     useEffect(() => {
