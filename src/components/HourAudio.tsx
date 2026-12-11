@@ -31,6 +31,36 @@ export function HourAudio({ src, label, className = "", style, onShown }: { src:
         }
         return () => leavePlayback(src, element.currentTime, !element.paused && !element.ended);
     }, [available, src]);
+    // iOS stops fetching a streamed recording in the background and the player stalls, so once it is
+    // played the whole file is downloaded and played from memory.
+    // shortcut: locking before the download ends can still stall, download before playing if it does.
+    const download = useRef<AbortController | null>(null);
+    const local = useRef<string | null>(null);
+    const keepLocal = async () => {
+        if (download.current) return;
+        const request = (download.current = new AbortController());
+        try {
+            // no-store: the player's own request may be cached without the CORS headers this one needs.
+            const response = await fetch(src, { cache: "no-store", signal: request.signal });
+            if (!response.ok) throw new Error(`${response.status}`);
+            const blob = await response.blob();
+            const element = audio.current;
+            if (request.signal.aborted || !element) return;
+            const { currentTime, playbackRate, paused } = element;
+            element.src = local.current = URL.createObjectURL(blob);
+            element.currentTime = currentTime;
+            element.playbackRate = playbackRate;
+            if (!paused) element.play().catch(() => {});
+        } catch {
+            // Keep streaming; the next play tries again.
+            if (download.current === request) download.current = null;
+        }
+    };
+    useEffect(() => () => {
+        download.current?.abort();
+        download.current = null;
+        if (local.current) URL.revokeObjectURL(local.current);
+    }, []);
     useEffect(() => {
         onShown?.(available);
         return () => onShown?.(false);
@@ -43,6 +73,7 @@ export function HourAudio({ src, label, className = "", style, onShown }: { src:
                 controls
                 preload="metadata"
                 src={src}
+                onPlay={keepLocal}
                 aria-label={`Ouvir ${label}`}
                 className="block w-full h-10"
             />

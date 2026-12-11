@@ -2,7 +2,7 @@
 """Prepare and synthesize the Office of Readings, Laudes, Sexta and Vespers, for today or a run of days.
 
 Each Hour is also joined into public/audio/hours/<date>-<hour>.mp3.
-With a bucket, audio older than r2.KEEP_DAYS is then deleted from it.
+With a bucket close to full, its oldest days are then deleted (see r2.py).
 
     uv run --no-project --env-file scripts/audio/fish.env.local python scripts/audio/daily.py --days 3
 
@@ -75,9 +75,9 @@ def clean_up(today: date) -> list[str]:
         deleted, left = r2.prune(today)
     except ERRORS as error:
         return [f"clean-up: {error}"]
-    print(f"clean-up: {deleted} old objects deleted, {left / 10**9:.2f} GB in the bucket")
+    print(f"clean-up: {deleted} objects deleted, {left / 10**9:.2f} GB in the bucket")
     if left > r2.SIZE_LIMIT:
-        return [f"clean-up: the bucket holds {left / 10**9:.1f} GB, close to the free 10 GB; lower r2.KEEP_DAYS"]
+        return [f"clean-up: the bucket holds {left / 10**9:.1f} GB, close to the free 10 GB, with nothing old left to delete"]
     return []
 
 
