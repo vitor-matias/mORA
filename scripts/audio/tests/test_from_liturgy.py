@@ -253,18 +253,26 @@ def test_each_piece_is_saved_at_once_and_only_the_finished_hour_after(bucket, mo
 OLD, NEW = datetime(2026, 10, 1, tzinfo=timezone.utc), datetime(2026, 12, 4, tzinfo=timezone.utc)
 
 
-def test_expired_takes_only_old_recordings_and_unused_pieces():
-    used, unused, fresh = "a" * 16, "b" * 16, "c" * 16
-    objects = [
-        ("audio/hours/2026-10-30-laudes.mp3", OLD), ("manifests/2026-10-30-laudes.json", OLD),
-        ("audio/hours/2026-10-31-laudes.mp3", OLD), ("manifests/2026-12-20-sexta.json", NEW),
-        (f"audio/pt-pt/{used}.mp3", OLD), (f"audio/pt-pt/{unused}.mp3", OLD), (f"audio/pt-pt/{fresh}.mp3", NEW),
+def test_expired_keeps_recordings_until_the_bucket_is_nearly_full(monkeypatch):
+    only_old, shared, unused, fresh = "a" * 16, "b" * 16, "c" * 16, "d" * 16
+    objects = [(key, 10, modified) for key, modified in [
+        ("audio/hours/2026-01-01-laudes.mp3", OLD), ("manifests/2026-01-01-laudes.json", OLD),
+        ("audio/hours/2026-01-02-laudes.mp3", OLD), ("manifests/2026-01-02-laudes.json", OLD),
+        ("audio/hours/2026-12-05-laudes.mp3", NEW),
+        (f"audio/pt-pt/{only_old}.mp3", OLD), (f"audio/pt-pt/{shared}.mp3", OLD),
+        (f"audio/pt-pt/{unused}.mp3", OLD), (f"audio/pt-pt/{fresh}.mp3", NEW),
         ("something-else/2020-01-01.mp3", OLD), ("audio/pt-pt/notes.txt", OLD),
+    ]]
+    manifests = {"manifests/2026-01-01-laudes.json": {only_old, shared}, "manifests/2026-01-02-laudes.json": {shared}}
+    orphan = f"audio/pt-pt/{unused}.mp3"
+    assert r2.expired(objects, manifests, date(2026, 12, 5)) == [orphan]
+    monkeypatch.setattr(r2, "SIZE_LIMIT", 80)  # 110 held, 100 without the orphan
+    assert r2.expired(objects, manifests, date(2026, 12, 5)) == [
+        orphan, "audio/hours/2026-01-01-laudes.mp3", "manifests/2026-01-01-laudes.json", f"audio/pt-pt/{only_old}.mp3",
     ]
-    assert r2.expired(objects, {used}, date(2026, 12, 5)) == [
-        "audio/hours/2026-10-30-laudes.mp3", "manifests/2026-10-30-laudes.json", f"audio/pt-pt/{unused}.mp3",
-    ]
-    assert all("pt-pt" not in key for key in r2.expired(objects, set(), date(2026, 12, 5)))
+    monkeypatch.setattr(r2, "SIZE_LIMIT", 0)  # today's recording stays however full the bucket is
+    assert "audio/hours/2026-12-05-laudes.mp3" not in r2.expired(objects, manifests, date(2026, 12, 5))
+    assert all("pt-pt" not in key for key in r2.expired(objects, {}, date(2026, 12, 5)))
 
 
 @pytest.mark.parametrize("manifest, deletes", [('{"tracks": [{"hash": "aaaaaaaaaaaaaaaa"}]}', 1), ("{broken", 0)])
