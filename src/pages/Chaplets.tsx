@@ -135,10 +135,11 @@ function ModePicker({ mode, onChange }: { mode: ChapletMode; onChange: (mode: Ch
 /** Everything the chaplet says, on one page: the opening prayers, the two
     bead prayers written out, what is meditated in each group, and the close.
     For anyone praying on a real rosary, who does not want to tap a bead. */
-function ChapletText({ chaplet, picker }: { chaplet: Chaplet; picker: React.ReactNode }) {
+function ChapletText({ chaplet, picker, audio }: { chaplet: Chaplet; picker: React.ReactNode; audio: React.ReactNode }) {
     return (
         <div className="p-6 pb-8 w-full max-w-md lg:max-w-5xl 2xl:max-w-6xl mx-auto">
             <div className="lg:max-w-2xl lg:mx-auto">
+                {audio}
                 {picker}
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed mb-6">{chaplet.note}</p>
 
@@ -279,7 +280,8 @@ function ChapletPlayer({ chaplet }: { chaplet: Chaplet }) {
     const picker = <ModePicker mode={mode} onChange={changeMode} />;
 
     if (mode === 'resumido') {
-        return <ChapletText chaplet={chaplet} picker={picker} />;
+        const audio = <BeadAudio key="text" recording={spoken} label={chaplet.title} />;
+        return <ChapletText chaplet={chaplet} picker={picker} audio={audio} />;
     }
 
     return (

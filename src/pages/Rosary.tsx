@@ -207,21 +207,20 @@ export default function Rosary() {
                 ) : undefined}
             />
             <div className="p-6 pb-0 flex-1 w-full flex flex-col max-w-md lg:max-w-5xl 2xl:max-w-6xl mx-auto relative">
-            {/* Above everything that comes and goes as the beads turn, so a tap meant for pause finds it. */}
-            {rosaryMode === 'beginner' && (
-                <BeadAudio
-                    key={todayMysteryClass}
-                    recording={spoken}
-                    label="o terço"
-                    stepIndex={currentStepIndex}
-                    onStep={(index) => {
-                        setDirection('next');
-                        setCurrentStepIndex(index);
-                    }}
-                    onPlaying={() => setListening(true)}
-                    onEnded={() => { if (!showFinish) handleFinishRosary(); }}
-                />
-            )}
+            {/* Above everything that comes and goes as the beads turn, so a tap meant for pause finds it.
+                Keyed by mode too: a change of mode starts afresh, following the beads or not. */}
+            <BeadAudio
+                key={`${rosaryMode}-${todayMysteryClass}`}
+                recording={spoken}
+                label="o terço"
+                stepIndex={rosaryMode === 'beginner' ? currentStepIndex : undefined}
+                onStep={(index) => {
+                    setDirection('next');
+                    setCurrentStepIndex(index);
+                }}
+                onPlaying={() => setListening(true)}
+                onEnded={() => { if (!showFinish) handleFinishRosary(); }}
+            />
             {rosaryMode === 'advanced' ? (
                 /* ── Mysteries-only mode: all five on one page, prayed at the
                    user's own pace, closed with a single complete button. ── */
