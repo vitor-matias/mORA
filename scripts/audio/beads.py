@@ -25,7 +25,7 @@ from synthesizer import render
 
 SCRIPTS = Path(__file__).with_name("beads.json")
 # Between beads said one after another; the Hours' pause between parts (2.5 s) is too long for them.
-BEAD_PAUSE_MS = 1200
+BEAD_PAUSE_MS = 1000
 
 
 def recordings() -> list[dict]:
