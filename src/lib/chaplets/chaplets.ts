@@ -243,6 +243,7 @@ as vossas lágrimas derrubaram o império infernal.`,
         ending: [
             {
                 title: 'Três Avé-Marias',
+                spoken: [AVE_MARIA.text, AVE_MARIA.text, AVE_MARIA.text],
                 text: `Rezam-se três Avé-Marias
 em honra das lágrimas de Nossa Senhora.
 
@@ -295,6 +296,7 @@ Avé Maria, cheia de graça…`,
         ending: [
             {
                 title: 'As duas Avé-Marias',
+                spoken: [AVE_MARIA.text, AVE_MARIA.text],
                 text: `Rezam-se mais duas Avé-Marias,
 para perfazer as setenta e duas
 que a tradição conta pelos anos de Nossa Senhora.
@@ -303,6 +305,11 @@ Avé Maria, cheia de graça…`,
             },
             {
                 title: 'Pelas intenções do Santo Padre',
+                spoken: [
+                    PAI_NOSSO.text,
+                    AVE_MARIA.text,
+                    'Rogai por nós, santa Mãe de Deus. Para que sejamos dignos das promessas de Cristo.',
+                ],
                 text: `Reza-se um Pai Nosso e uma Avé Maria
 pelas intenções do Santo Padre.
 
@@ -436,6 +443,8 @@ Amen.`,
         ending: [
             {
                 title: 'As quatro contas finais',
+                spoken: ['São Miguel Arcanjo.', 'São Gabriel Arcanjo.', 'São Rafael Arcanjo.', 'O nosso Anjo da Guarda.']
+                    .flatMap((name) => [name, PAI_NOSSO.text]),
                 text: `Reza-se um Pai Nosso em honra de cada um:
 
 São Miguel Arcanjo.

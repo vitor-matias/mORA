@@ -1,9 +1,10 @@
 name: Generate prayer audio
 
-# Laudes, Sexta and Vespers, read by fish.audio (scripts/audio) and kept in a
-# private Cloudflare R2 bucket. Sections already there are not requested again.
-# Recordings are kept until the bucket nears the free 10 GB; then the oldest days
-# are deleted.
+# The Hours of the day (nightly) and, only when asked for by hand, the Terço and
+# Coroas: read by fish.audio (scripts/audio) and kept in a private Cloudflare R2
+# bucket. Sections already there are not requested again. Recordings are kept
+# until the bucket nears the free 10 GB; then the oldest days are deleted (the
+# Terço and Coroas have no date and stay).
 # Nothing is published from here: this repository is public, and the rights to
 # the voice and the liturgical texts decide whether the bucket may be.
 #
@@ -28,6 +29,10 @@ on:
         description: 'How many days (1-31)'
         required: false
         default: '1'
+      rosary:
+        description: 'Record the Terço and Coroas instead: "all", or ids such as terco-gozosos'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -65,6 +70,7 @@ jobs:
           # Through env, never interpolated into `run`, so an input cannot execute as shell.
           DATE: ${{ inputs.date }}
           DAYS: ${{ inputs.days || '1' }}
+          ROSARY: ${{ inputs.rosary }}
         run: |
           # Without the bucket the audio would be paid for and then thrown away with the runner.
           for name in FISH_API_KEY FISH_VOICE_ID R2_BUCKET R2_ACCOUNT_ID AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
@@ -73,7 +79,12 @@ jobs:
               exit 1
             fi
           done
-          args=(--days "$DAYS")
-          if [ -n "$DATE" ]; then args+=(--date "$DATE"); fi
+          if [ -n "$ROSARY" ]; then
+            command=(python scripts/audio/beads.py)
+            if [ "$ROSARY" != all ]; then read -ra ids <<< "$ROSARY"; command+=(--only "${ids[@]}"); fi
+          else
+            command=(python scripts/audio/daily.py --days "$DAYS")
+            if [ -n "$DATE" ]; then command+=(--date "$DATE"); fi
+          fi
           # A second pass picks up only what the first one failed to produce.
-          python scripts/audio/daily.py "${args[@]}" || { sleep 60; python scripts/audio/daily.py "${args[@]}"; }
+          "${command[@]}" || { sleep 60; "${command[@]}"; }

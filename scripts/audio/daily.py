@@ -26,6 +26,28 @@ from synthesizer import render
 ERRORS = (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.CalledProcessError)
 
 
+def synthesize(data: dict, render, root: Path, dry_run: bool = False):
+    """Make the pieces of one recording, taking from the bucket what it has and saving what is new."""
+    pieces = root / "public" / "audio" / "pt-pt"
+    if r2.enabled() and not dry_run:
+        planned, _ = generate(data, render, pieces, dry_run=True)
+        r2.pull([track["hash"] for track in planned["tracks"]], root / "public")
+
+    def render_and_save(text, voice, targets):
+        render(text, voice, targets)
+        # At once: a job cancelled at its time limit gets no chance to upload later.
+        if r2.enabled():
+            for target in targets:
+                r2.push_file(target, root / "public")
+
+    try:
+        return generate(data, render_and_save, pieces, dry_run=dry_run)
+    finally:
+        # Catches a piece whose own upload failed; what was synthesized has been paid for.
+        if r2.enabled() and not dry_run:
+            r2.push_pieces(root / "public")
+
+
 def run(day: str, hours, dry_run: bool, root: Path = REPO_ROOT) -> list[str]:
     """Return one line per failed Hour; a failure does not stop the others."""
     try:
@@ -37,24 +59,7 @@ def run(day: str, hours, dry_run: bool, root: Path = REPO_ROOT) -> list[str]:
         try:
             data = build(liturgy, day, hour)
             write_json(root / "data" / "liturgy" / f"{day}-{hour}.json", data)
-            pieces = root / "public" / "audio" / "pt-pt"
-            if r2.enabled() and not dry_run:
-                planned, _ = generate(data, render, pieces, dry_run=True)
-                r2.pull([track["hash"] for track in planned["tracks"]], root / "public")
-
-            def render_and_save(text, voice, targets):
-                render(text, voice, targets)
-                # At once: a job cancelled at its time limit gets no chance to upload later.
-                if r2.enabled():
-                    for target in targets:
-                        r2.push_file(target, root / "public")
-
-            try:
-                manifest, synthesized = generate(data, render_and_save, pieces, dry_run=dry_run)
-            finally:
-                # Catches a piece whose own upload failed; what was synthesized has been paid for.
-                if r2.enabled() and not dry_run:
-                    r2.push_pieces(root / "public")
+            manifest, synthesized = synthesize(data, render, root, dry_run)
             if dry_run:
                 unique = {s["raw_text"] for s in data["sections"]}
                 print(f"{day} {hour}: {len(data['sections'])} sections, {len(unique)} different, "

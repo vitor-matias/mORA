@@ -18,6 +18,30 @@ export function hourAudioUrl(
     return `${host.replace(/\/+$/, '')}/audio/hours/${date}-${name}.mp3`;
 }
 
+/** The recording of the Terço (`terco-<mistérios>`) or of a Coroa (its id); see scripts/audio/beads.py. */
+export function beadAudioUrl(base: string | undefined, id: string): string | null {
+    const host = base?.trim();
+    return host ? `${host.replace(/\/+$/, '')}/audio/beads/${id}.mp3` : null;
+}
+
+/**
+ * The start of each bead, from the file beside a recording. Null unless the recording was made from exactly
+ * today's texts: an older one would say the old words, or move the beads wrongly.
+ */
+export function beadStarts(cues: unknown, recording: { fingerprint: string; steps: { id: string }[] }): number[] | null {
+    const { fingerprint, steps } = (cues ?? {}) as { fingerprint?: unknown; steps?: { id?: unknown; start?: unknown }[] };
+    if (fingerprint !== recording.fingerprint || !Array.isArray(steps) || steps.length !== recording.steps.length) return null;
+    return steps.every((s, i) => s?.id === recording.steps[i].id && typeof s.start === 'number')
+        ? steps.map((s) => s.start as number) : null;
+}
+
+/** The bead being said at `time`. A seek can land a few frames early, hence the margin. */
+export function beadAt(starts: number[], time: number): number {
+    let i = 0;
+    while (i + 1 < starts.length && starts[i + 1] <= time + 0.25) i++;
+    return i;
+}
+
 /**
  * Whether there is a recording at `src`. Asked directly because iOS may not
  * load an <audio>'s metadata until playback starts. A host on another origin

@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type AudioHTMLAttributes, type CSSProperties } from "react";
 import { leavePlayback, playbackWaiting, recordingExists, takePlayback } from "@/lib/hourAudio";
 
 /**
  * The player for an Hour's reading, shown only when its file exists. Give it `key={src}`.
  * `className` and `style` are for the box around it, so whatever they add goes when the player does.
  * `onShown` reports whether the box is on screen, for layout that has to clear it.
+ * `events` are for a page that follows the playback.
  */
-export function HourAudio({ src, label, className = "", style, onShown }: { src: string; label: string; className?: string; style?: CSSProperties; onShown?: (shown: boolean) => void }) {
+export function HourAudio({ src, label, className = "", style, onShown, events }: { src: string; label: string; className?: string; style?: CSSProperties; onShown?: (shown: boolean) => void; events?: Pick<AudioHTMLAttributes<HTMLAudioElement>, "onLoadedMetadata" | "onTimeUpdate" | "onEnded"> }) {
     const [available, setAvailable] = useState(false);
     const audio = useRef<HTMLAudioElement>(null);
     useEffect(() => {
@@ -74,6 +75,7 @@ export function HourAudio({ src, label, className = "", style, onShown }: { src:
                 preload="metadata"
                 src={src}
                 onPlay={keepLocal}
+                {...events}
                 aria-label={`Ouvir ${label}`}
                 className="block w-full h-10"
             />

@@ -1,0 +1,50 @@
+import shutil
+
+import pytest
+
+import beads
+from beads import cues, sections
+from from_liturgy import PART_PAUSE_MS, STANZA_PAUSE_MS
+from join import join
+
+RECORDING = {"id": "x", "steps": [
+    {"id": "a", "texts": ["Um.", "Dois."]},
+    {"id": "b", "texts": ["Três."]},
+]}
+
+
+def test_beads_are_paced_like_the_hours():
+    made = sections(RECORDING)["sections"]
+    assert [s["pause_after_ms"] for s in made] == [STANZA_PAUSE_MS, PART_PAUSE_MS, PART_PAUSE_MS]
+
+
+def test_a_bead_starts_with_its_first_piece():
+    manifest = {"tracks": [{"section_id": s["id"]} for s in sections(RECORDING)["sections"]]}
+    assert cues(manifest, [0.0, 1.5, 2.25], "f1") == {"fingerprint": "f1", "steps": [{"id": "a", "start": 0.0}, {"id": "b", "start": 2.25}]}
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+def test_join_says_where_each_piece_starts(tmp_path):
+    import subprocess
+
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=r=44100", "-t", "1",
+                    "-b:a", "64k", str(tmp_path / "one.mp3")], check=True)
+    track = {"audio_mp3": "/one.mp3", "pause_after_ms": 500}
+    starts = join({"tracks": [track, track, track]}, tmp_path / "out.mp3", tmp_path, timed=True)
+    assert starts == pytest.approx([0, 1.5, 3.0], abs=0.2)
+
+
+def tone(path):
+    import subprocess
+
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=r=44100", "-t", "0.3",
+                    "-b:a", "64k", str(path)], check=True)
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+def test_a_bead_with_nothing_to_say_is_refused(monkeypatch, tmp_path):
+    monkeypatch.setattr(beads, "render", lambda text, voice, targets: tone(targets[0]))
+    silent = {"id": "x", "fingerprint": "f", "steps": [{"id": "a", "texts": ["Um."]}, {"id": "b", "texts": ["(só rubrica)"]}]}
+    with pytest.raises(ValueError, match="nothing to say"):
+        beads.record(silent, tmp_path)
+    assert not (tmp_path / "public" / "audio" / "beads" / "x.json").exists()

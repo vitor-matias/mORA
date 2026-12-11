@@ -18,6 +18,7 @@ import type { ProprioEntry } from "@/lib/breviary/proprio";
 import type { ComumDoc } from "@/lib/breviary/comum";
 import { ApiHtml, BreviaryBlocks } from "@/components/BreviaryBlocks";
 import { HourAudio } from "@/components/HourAudio";
+import { useDockTop } from "@/lib/useDockTop";
 import { hourAudioUrl } from "@/lib/hourAudio";
 import type { AssembledSection } from "@/lib/breviary/assemble";
 
@@ -588,23 +589,7 @@ export default function LiturgiaHoras() {
         : hourAudioUrl(import.meta.env.VITE_AUDIO_BASE_URL, selectedDateStr, activeHour, activeSubHour);
     // One player, kept on screen: below lg it sits in the reading and docks under the collapsed title bar once
     // scrolled; from lg it is in the sticky sidebar. Where the bar ends is measured, as its height follows the text size.
-    const [dockTop, setDockTop] = useState(0);
-    useEffect(() => {
-        const header = document.querySelector<HTMLElement>('header.page-header');
-        if (!header) return;
-        // The collapsed bar's frosted layer ends --bar-shift above the header's own box, and the text must not show in between.
-        const measure = () => {
-            const style = getComputedStyle(header);
-            setDockTop(Math.round(parseFloat(style.top) + header.offsetHeight - (parseFloat(style.getPropertyValue('--bar-shift')) || 0)));
-        };
-        const watch = new ResizeObserver(measure);
-        watch.observe(header);
-        // The header works out --bar-shift when the window changes, which can be after its own size has.
-        let frame = 0;
-        const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
-        window.addEventListener('resize', later);
-        return () => { watch.disconnect(); window.removeEventListener('resize', later); cancelAnimationFrame(frame); };
-    }, [hasSidebar, loading]);
+    const dockTop = useDockTop([hasSidebar, loading]);
     const [dockShown, setDockShown] = useState(false);
     const hourAudio = (className = '', style?: CSSProperties, onShown?: (shown: boolean) => void) => audioSrc && (
         <HourAudio

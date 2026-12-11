@@ -5,6 +5,8 @@ import { Rosary } from "@/components/icons";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PrayerText } from "@/components/PrayerText";
 import { StickyActions } from "@/components/layout/StickyActions";
+import { BeadAudio } from "@/components/BeadAudio";
+import { coroaRecording } from "@/lib/spokenBeads";
 import { useAppStore } from "@/store/app";
 import type { ChapletMode } from "@/store/app";
 import { CHAPLETS, generateChapletSequence, getChaplet, beadsPerGroup } from "@/lib/chaplets";
@@ -227,6 +229,7 @@ function ChapletPlayer({ chaplet }: { chaplet: Chaplet }) {
     const setMode = useAppStore((s) => s.setChapletMode);
 
     const sequence = useMemo(() => generateChapletSequence(chaplet), [chaplet]);
+    const spoken = useMemo(() => coroaRecording(chaplet), [chaplet]);
     const [stepIndex, setStepIndex] = useState(0);
     // Which way the last step went, so the next card enters from that side;
     // null after a jump (restart, mode change).
@@ -282,6 +285,13 @@ function ChapletPlayer({ chaplet }: { chaplet: Chaplet }) {
     return (
         <div className="p-6 pb-0 flex-1 w-full flex flex-col max-w-md lg:max-w-5xl 2xl:max-w-6xl mx-auto relative">
             <div className="flex-1 flex flex-col mt-4 relative z-10 w-full lg:max-w-2xl lg:mx-auto">
+                <BeadAudio
+                    recording={spoken}
+                    label={chaplet.title}
+                    stepIndex={stepIndex}
+                    onStep={(index) => { setDirection('next'); setStepIndex(index); }}
+                />
+
                 {!atStart && (
                     <button
                         type="button"

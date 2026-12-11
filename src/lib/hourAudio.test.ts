@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hourAudioUrl, leavePlayback, playbackWaiting, recordingExists, takePlayback } from './hourAudio';
+import { beadAt, beadAudioUrl, beadStarts, hourAudioUrl, leavePlayback, playbackWaiting, recordingExists, takePlayback } from './hourAudio';
 
 describe('hourAudioUrl', () => {
     const base = 'https://audio.example/';
@@ -69,5 +69,29 @@ describe('playback hand-over', () => {
         expect(playbackWaiting('/a.mp3', 5000)).toBe(false);
         expect(takePlayback('/a.mp3', 1200)).toEqual({ time: 3, playing: false });
         expect(playbackWaiting('/a.mp3', 1300)).toBe(false);
+    });
+});
+
+describe('bead recordings', () => {
+    const cues = { fingerprint: 'f1', steps: [{ id: 'a', start: 0 }, { id: 'b', start: 4.5 }] };
+    const made = (fingerprint: string, ...ids: string[]) => ({ fingerprint, steps: ids.map((id) => ({ id })) });
+
+    it('names the file, or nothing without a host', () => {
+        expect(beadAudioUrl('https://audio.example/', 'lagrimas')).toBe('https://audio.example/audio/beads/lagrimas.mp3');
+        expect(beadAudioUrl('', 'lagrimas')).toBeNull();
+    });
+
+    it('rejects cues of other beads or older texts', () => {
+        expect(beadStarts(cues, made('f1', 'a', 'b'))).toEqual([0, 4.5]);
+        expect(beadStarts(cues, made('f2', 'a', 'b'))).toBeNull();
+        expect(beadStarts(cues, made('f1', 'a', 'c'))).toBeNull();
+        expect(beadStarts(cues, made('f1', 'a'))).toBeNull();
+        expect(beadStarts(null, made('f1', 'a'))).toBeNull();
+    });
+
+    it('finds the bead at a time, allowing a seek that lands just short', () => {
+        expect(beadAt([0, 4.5], 4)).toBe(0);
+        expect(beadAt([0, 4.5], 4.4)).toBe(1);
+        expect(beadAt([0, 4.5], 99)).toBe(1);
     });
 });
