@@ -22,9 +22,10 @@
       "persist": true
     }
   },
+  // No SPA fallback: routing is hash-based, and answering a missing script with
+  // index.html and a 200 gets that page saved by the service worker as the
+  // script, which leaves the installed app white. Missing files must be 404s.
   "assets": {
-    "directory": "./dist",
-    // Routing is hash-based, so this only matters for a mistyped path.
-    "not_found_handling": "single-page-application"
+    "directory": "./dist"
   }
 }
