@@ -1,13 +1,17 @@
 import json
 import re
 import shutil
+import sys
+from pathlib import Path
 
 import pytest
 
-import beads
-from beads import cues, sections
-from from_liturgy import PART_PAUSE_MS, STANZA_PAUSE_MS
-from join import join
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import beads  # noqa: E402
+from beads import cues, sections  # noqa: E402
+from from_liturgy import PART_PAUSE_MS, STANZA_PAUSE_MS  # noqa: E402
+from join import join  # noqa: E402
 
 RECORDING = {"id": "x", "steps": [
     {"id": "a", "texts": ["Um.", "Dois."]},
