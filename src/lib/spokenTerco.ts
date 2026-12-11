@@ -16,9 +16,15 @@ export interface SpokenRecording {
 
 const ORDINALS = ['Primeiro', 'Segundo', 'Terceiro', 'Quarto', 'Quinto'];
 
+/** Words the voice reads badly, as it is told to say them. Only the recording changes; the screen keeps the spelling. */
+const SAID_AS: [RegExp, string][] = [[/\bmulheres\b/g, 'mulhérs']];
+
 /** One bead's text, a paragraph apart. The pauses are the audio pipeline's. */
 export function step(id: string, texts: string[]) {
-    return { id, texts: texts.flatMap((text) => text.split('\n\n')) };
+    return {
+        id,
+        texts: texts.flatMap((text) => text.split('\n\n')).map((text) => SAID_AS.reduce((said, [word, as]) => said.replace(word, as), text)),
+    };
 }
 
 export function recording(id: string, steps: SpokenRecording['steps']): SpokenRecording {
