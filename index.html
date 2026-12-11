@@ -40,6 +40,66 @@
   <meta name="color-scheme" content="light dark" />
   <title>Oremus</title>
   <script>
+    // Never leave a blank screen. A script that will not load is served from the
+    // same bad saved copy at every launch of an installed app, so the saved app
+    // files are downloaded again and the page reloaded, once. Nothing is deleted:
+    // offline the saved files stay, and the service worker keeps its push
+    // subscription. If nothing is on screen after a while, say why and offer it.
+    (function () {
+      var failure = '';
+      function download(cache, request) {
+        // The query takes the request past the service worker, which would hand
+        // back the saved copy; the new Response drops that query from its URL.
+        var url = request.url + (request.url.indexOf('?') === -1 ? '?' : '&') + 'again=' + Date.now();
+        return fetch(url, { cache: 'reload' }).then(function (response) {
+          if (!response.ok) return;
+          return response.blob().then(function (body) {
+            return cache.put(request, new Response(body, { headers: response.headers }));
+          });
+        }).catch(function () {});
+      }
+      function reloadAfresh() {
+        var files = window.caches ? caches.keys().then(function (names) {
+          return Promise.all(names.filter(function (name) { return name.indexOf('precache') !== -1; }).map(function (name) {
+            return caches.open(name).then(function (cache) {
+              return cache.keys().then(function (requests) {
+                return Promise.all(requests.map(function (request) { return download(cache, request); }));
+              });
+            });
+          }));
+        }) : Promise.resolve();
+        files.then(function () { location.reload(); }, function () { location.reload(); });
+      }
+      addEventListener('error', function (event) {
+        var script = event.target && event.target.tagName === 'SCRIPT' ? event.target : null;
+        failure = failure || (script ? 'Não carregou: ' + script.src : String(event.message || ''));
+        if (!script || !navigator.onLine || sessionStorage.getItem('mora-reloaded-app')) return;
+        sessionStorage.setItem('mora-reloaded-app', '1');
+        reloadAfresh();
+      }, true);
+      setTimeout(function () {
+        var root = document.getElementById('root');
+        if (!root) return;
+        // The app is up: a later failure gets its own retry.
+        if (root.firstChild) return sessionStorage.removeItem('mora-reloaded-app');
+        // Inside #root, so an app that is only slow replaces it when it arrives.
+        var box = document.createElement('div');
+        box.style.cssText = 'padding:35vh 24px 0;text-align:center;font:16px/1.5 system-ui,sans-serif';
+        var text = document.createElement('p');
+        text.textContent = 'A aplicação não abriu.';
+        var why = document.createElement('p');
+        why.style.cssText = 'font-size:12px;opacity:.7;overflow-wrap:anywhere';
+        why.textContent = failure;
+        var button = document.createElement('button');
+        button.textContent = 'Recarregar';
+        button.style.cssText = 'font:600 16px system-ui,sans-serif;padding:12px 24px;border-radius:12px;border:1px solid currentColor;background:none;color:inherit';
+        button.onclick = reloadAfresh;
+        box.append(text, why, button);
+        root.append(box);
+      }, 10000);
+    })();
+  </script>
+  <script>
     // Apply theme before first paint so there is no flash of the wrong
     // theme (the React effect in Layout keeps it in sync afterwards).
     (function () {
