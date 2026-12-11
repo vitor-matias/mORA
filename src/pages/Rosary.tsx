@@ -11,6 +11,8 @@ import { formatISODate } from "@/lib/format";
 import { haptic } from "@/lib/haptics";
 import { useDayRollover } from "@/lib/useDayRollover";
 import { Sheet, type SheetHandle } from "@/components/Sheet";
+import { BeadAudio } from "@/components/BeadAudio";
+import { tercoRecording } from "@/lib/spokenTerco";
 
 function currentDay() {
     const now = new Date();
@@ -39,12 +41,14 @@ export default function Rosary() {
         return 0;
     });
     const [showFinish, setShowFinish] = useState(false);
+    // Set once the recording plays: it is praying too, while the first bead is still on screen.
+    const [listening, setListening] = useState(false);
 
     // Back in the foreground on a new day, before the first bead.
     // Guided mode only: "Só mistérios" is the prayer itself from the moment
     // it opens (its step index never moves), so swapping its five mysteries
     // under the reader would break the prayer. Changing mode re-reads the day.
-    const refreshesDay = rosaryMode === 'beginner' && currentStepIndex === 0;
+    const refreshesDay = rosaryMode === 'beginner' && currentStepIndex === 0 && !listening;
     useDayRollover(
         () => formatISODate(new Date()),
         () => { if (refreshesDay) setDay(currentDay()); },
@@ -65,6 +69,8 @@ export default function Rosary() {
     const sequence = useMemo(() => {
         return generateRosarySequence(todayMysteryClass, rosaryMode);
     }, [todayMysteryClass, rosaryMode]);
+
+    const spoken = useMemo(() => tercoRecording(todayMysteryClass), [todayMysteryClass]);
 
     // Keep the saved session in sync so an accidental exit never loses the
     // user's place. Cleared on finish and whenever we're back at the start —
@@ -102,7 +108,7 @@ export default function Rosary() {
     const [direction, setDirection] = useState<'next' | 'prev' | null>(null);
 
     const handleNext = () => {
-        if (currentStepIndex === 0) setDay(currentDay());
+        if (currentStepIndex === 0 && !listening) setDay(currentDay());
         if (currentStepIndex < sequence.length - 1) {
             // A bead under the thumb; two when this closes a decade — the
             // Glória (bead 11) is its last step.
@@ -121,6 +127,7 @@ export default function Rosary() {
     };
 
     const handleRestart = () => {
+        setListening(false);
         setDay(currentDay());
         setDirection(null);
         setCurrentStepIndex(0);
@@ -128,6 +135,7 @@ export default function Rosary() {
     };
 
     const changeMode = (mode: RosaryBeadMode) => {
+        setListening(false);
         setDay(currentDay());
         setRosaryMode(mode);
         setDirection(null);
@@ -199,6 +207,21 @@ export default function Rosary() {
                 ) : undefined}
             />
             <div className="p-6 pb-0 flex-1 w-full flex flex-col max-w-md lg:max-w-5xl 2xl:max-w-6xl mx-auto relative">
+            {/* Above everything that comes and goes as the beads turn, so a tap meant for pause finds it. */}
+            {rosaryMode === 'beginner' && (
+                <BeadAudio
+                    key={todayMysteryClass}
+                    recording={spoken}
+                    label="o terço"
+                    stepIndex={currentStepIndex}
+                    onStep={(index) => {
+                        setDirection('next');
+                        setCurrentStepIndex(index);
+                    }}
+                    onPlaying={() => setListening(true)}
+                    onEnded={() => { if (!showFinish) handleFinishRosary(); }}
+                />
+            )}
             {rosaryMode === 'advanced' ? (
                 /* ── Mysteries-only mode: all five on one page, prayed at the
                    user's own pace, closed with a single complete button. ── */
@@ -368,7 +391,7 @@ export default function Rosary() {
             </div>
             )}
 
-            {/* Finish — a centred alert that asks for its button: Amém is
+            {/* Finish — a centred alert that asks for its button: Amen is
                 the close, so the scrim does not dismiss it. */}
             {showFinish && (
                 <Sheet
@@ -401,7 +424,7 @@ export default function Rosary() {
                         onClick={() => finishSheet.current?.close()}
                         className="pressable w-full py-3 px-6 cta-primary rounded-xl font-semibold"
                     >
-                        Amém
+                        Amen
                     </button>
                 </Sheet>
             )}

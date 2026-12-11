@@ -19,6 +19,38 @@ export function hourAudioUrl(
 }
 
 /**
+ * The timing file of the recording of the Terço (`terco-<mistérios>`) or of a Coroa (its id); see
+ * scripts/audio/beads.py.
+ */
+export function beadCuesUrl(base: string | undefined, id: string): string | null {
+    const host = base?.trim();
+    return host ? `${host.replace(/\/+$/, '')}/audio/beads/${id}.json` : null;
+}
+
+/**
+ * The audio file a timing file names (beside it), and the start of each bead in it. Null unless the recording
+ * was made from exactly today's texts: an older one would say the old words, or move the beads wrongly.
+ */
+export function beadTrack(
+    cues: unknown,
+    recording: { id: string; fingerprint: string; steps: { id: string }[] },
+): { audio: string; starts: number[] } | null {
+    const { audio, fingerprint, steps } = (cues ?? {}) as { audio?: unknown; fingerprint?: unknown; steps?: { id?: unknown; start?: unknown }[] };
+    // Only a file of this recording, beside the timing file.
+    if (typeof audio !== 'string' || !audio.startsWith(`${recording.id}-`) || !/^[a-z0-9-]+\.mp3$/.test(audio)) return null;
+    if (fingerprint !== recording.fingerprint || !Array.isArray(steps) || steps.length !== recording.steps.length) return null;
+    return steps.every((s, i) => s?.id === recording.steps[i].id && typeof s.start === 'number')
+        ? { audio, starts: steps.map((s) => s.start as number) } : null;
+}
+
+/** The bead being said at `time`. A seek can land a few frames early, hence the margin. */
+export function beadAt(starts: number[], time: number): number {
+    let i = 0;
+    while (i + 1 < starts.length && starts[i + 1] <= time + 0.25) i++;
+    return i;
+}
+
+/**
  * Whether there is a recording at `src`. Asked directly because iOS may not
  * load an <audio>'s metadata until playback starts. A host on another origin
  * must allow HEAD requests from the app (CORS), or no player is shown.

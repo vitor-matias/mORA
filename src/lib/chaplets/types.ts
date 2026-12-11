@@ -4,6 +4,8 @@ export interface ChapletPrayer {
     text: string;
     /** Said n times in a row (e.g. the threefold «Deus santo, Deus forte»). */
     repeat?: number;
+    /** What the recording says, when `text` is an instruction rather than the prayer itself. */
+    spoken?: string[];
 }
 
 /** One group of beads: an announcement, then the large bead and its smalls. */

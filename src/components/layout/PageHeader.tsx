@@ -243,6 +243,7 @@ export function PageHeader({
             <header
                 ref={headerRef}
                 inert={isXl && isScrolled}
+                data-page-header
                 className={collapsing ? 'page-header z-30' : 'pt-12 pb-5'}
             >
                 {collapsing && (
