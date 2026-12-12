@@ -24,6 +24,8 @@ from synthesizer import render
 
 
 SCRIPTS = Path(__file__).with_name("beads.json")
+# Between beads said one after another; the Hours' pause between parts (2.5 s) is too long for them.
+BEAD_PAUSE_MS = 1000
 
 
 def recordings() -> list[dict]:
@@ -33,10 +35,12 @@ def recordings() -> list[dict]:
 def sections(recording: dict) -> dict:
     """Laid out and paced as the Hours are: each bead is one part, its paragraphs the stanzas of a reading."""
     # The date is only checked for its shape.
-    return {"date": "2000-01-01", "hour": recording["id"], "sections": [
-        {**section, "id": f"{step['id']}:{n}"}
-        for step in recording["steps"]
-        for n, section in enumerate(number([("reading", text) for text in step["texts"]]))]}
+    made = []
+    for step in recording["steps"]:
+        pieces = number([("reading", text) for text in step["texts"]])
+        pieces[-1]["pause_after_ms"] = BEAD_PAUSE_MS
+        made += [{**piece, "id": f"{step['id']}:{n}"} for n, piece in enumerate(pieces)]
+    return {"date": "2000-01-01", "hour": recording["id"], "sections": made}
 
 
 def cues(manifest: dict, starts: list[float], fingerprint: str) -> dict:

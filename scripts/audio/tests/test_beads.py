@@ -9,8 +9,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import beads  # noqa: E402
-from beads import cues, sections  # noqa: E402
-from from_liturgy import PART_PAUSE_MS, STANZA_PAUSE_MS  # noqa: E402
+from beads import BEAD_PAUSE_MS, cues, sections  # noqa: E402
+from from_liturgy import STANZA_PAUSE_MS  # noqa: E402
 from join import join  # noqa: E402
 
 RECORDING = {"id": "x", "steps": [
@@ -19,9 +19,9 @@ RECORDING = {"id": "x", "steps": [
 ]}
 
 
-def test_beads_are_paced_like_the_hours():
+def test_a_short_pause_after_each_bead_and_the_hours_pause_inside_it():
     made = sections(RECORDING)["sections"]
-    assert [s["pause_after_ms"] for s in made] == [STANZA_PAUSE_MS, PART_PAUSE_MS, PART_PAUSE_MS]
+    assert [s["pause_after_ms"] for s in made] == [STANZA_PAUSE_MS, BEAD_PAUSE_MS, BEAD_PAUSE_MS]
 
 
 def test_a_bead_starts_with_its_first_piece():
