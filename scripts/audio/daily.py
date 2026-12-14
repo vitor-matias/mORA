@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Prepare and synthesize the Office of Readings, Laudes, Sexta and Vespers, for today or a run of days.
+"""Prepare and synthesize the Hours and the Mass readings, for today or a run of days.
 
-Each Hour is also joined into public/audio/hours/<date>-<hour>.mp3.
+Each is also joined into public/audio/hours/<date>-<hour>.mp3.
 With a bucket close to full, its oldest days are then deleted (see r2.py).
 
     uv run --no-project --env-file scripts/audio/fish.env.local python scripts/audio/daily.py --days 3
@@ -18,7 +18,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import r2
-from from_liturgy import HOURS, build, fetch, write_json
+from from_liturgy import HOURS, fetch, recordings, write_json
 from generate_audio import REPO_ROOT, generate
 from join import join
 from synthesizer import render
@@ -57,19 +57,21 @@ def run(day: str, hours, dry_run: bool, root: Path = REPO_ROOT) -> list[str]:
     failures = []
     for hour in hours:
         try:
-            data = build(liturgy, day, hour)
-            write_json(root / "data" / "liturgy" / f"{day}-{hour}.json", data)
-            manifest, synthesized = synthesize(data, render, root, dry_run)
-            if dry_run:
-                unique = {s["raw_text"] for s in data["sections"]}
-                print(f"{day} {hour}: {len(data['sections'])} sections, {len(unique)} different, "
-                      f"{sum(len(t.encode()) for t in unique)} bytes")
-            else:
-                write_json(root / "public" / "manifests" / f"{day}-{hour}.json", manifest)
-                join(manifest, root / "public" / "audio" / "hours" / f"{day}-{hour}.mp3", root / "public")
-                if r2.enabled():
-                    r2.push_hour(root / "public", f"{day}-{hour}")
-                print(f"{day} {hour}: {synthesized} synthesized, {len(manifest['tracks']) - synthesized} reused", flush=True)
+            for data in recordings(liturgy, day, hour):
+                name = f"{day}-{data['hour']}"
+                write_json(root / "data" / "liturgy" / f"{name}.json", data)
+                manifest, synthesized = synthesize(data, render, root, dry_run)
+                if dry_run:
+                    unique = {s["raw_text"] for s in data["sections"]}
+                    print(f"{day} {data['hour']}: {len(data['sections'])} sections, {len(unique)} different, "
+                          f"{sum(len(t.encode()) for t in unique)} bytes")
+                else:
+                    write_json(root / "public" / "manifests" / f"{name}.json", manifest)
+                    join(manifest, root / "public" / "audio" / "hours" / f"{name}.mp3", root / "public")
+                    if r2.enabled():
+                        r2.push_hour(root / "public", name)
+                    print(f"{day} {data['hour']}: {synthesized} synthesized, "
+                          f"{len(manifest['tracks']) - synthesized} reused", flush=True)
         except ERRORS as error:
             failures.append(f"{day} {hour}: {error}")
     return failures
@@ -98,6 +100,10 @@ def main(argv=None) -> int:
     failures = []
     for offset in range(args.days):
         failures += run((first + timedelta(days=offset)).isoformat(), args.hours, args.dry_run)
+    # From Saturday afternoon the Mass page shows Sunday, so its readings are needed a day early.
+    last = first + timedelta(days=args.days - 1)
+    if "missa" in args.hours and last.weekday() == 5:
+        failures += run((last + timedelta(days=1)).isoformat(), ["missa"], args.dry_run)
     if r2.enabled() and not args.dry_run:
         failures += clean_up(today)
     for failure in failures:

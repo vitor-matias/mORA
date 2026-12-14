@@ -62,7 +62,7 @@ def test_laudes_skips_the_opening_and_keeps_the_individual_dismissal():
         ("preces", "Dizendo:\nOuvi-nos."),
         ("preces", "Senhor,\najudai."),
         ("preces", "Ouvi-nos."),
-        ("dismissal", "Abençoe.\nAmen."),
+        ("dismissal", "Abençô-e.\nAmen."),
     ]
 
 
@@ -506,3 +506,104 @@ def test_cuts_avoid_abbreviations_closing_quotes_and_a_lone_citation():
         (" Deus amou o mundo. (Jo 3, 16).", "mundo. (Jo 3, 16)."),
     ):
         assert any(whole in c for c in split_long(filler + tail)), tail
+
+
+# Invented text in the Mass's markup: the three shapes the feed gives a psalm refrain, and a long attribution.
+MASS = (
+    "<p><b>Oração coleta</b><br />Não se lê.</p>"
+    "<p><strong>LEITURA</strong> I Is 1, 1<br />«Título»</p><p><em>Comentário.</em></p>"
+    "<p>Leitura da Primeira Epístola<br />aos Coríntios<br />Irmãos:<br />Texto.<br />Palavra do Senhor.</p>"
+    "<p><strong>SALMO RESPONSORIAL</strong> Salmo 1<br />(R. 2)<br />Refrão: Um refrão<br />em duas linhas. Repete-se<br />"
+    "Primeira estrofe. Refrão</p><p>Ouvi a segunda estrofe. Refrão</p><p>Ou Salmo 2</p><p>Outro salmo.</p>"
+    "<p><strong>ALELUIA</strong> Jo 1<br />Refrão: Aleluia Repete-se<br />Ou: Outro refrão.<br />Repete-se</p>"
+    "<p>O versículo. Refrão</p><p>Diz-se o Credo.</p>"
+    "<p><strong>EVANGELHO</strong> – Forma longa Jo 1</p><p>Paixão</p>"
+    "<p>N Evangelho de Nosso Senhor Jesus Cristo<br />N Disse:<br />J «Sou Eu».<br />Palavra da salvação.</p>"
+    "<p><strong>EVANGELHO</strong> – Forma breve</p><p>Evangelho de Nosso Senhor<br />Breve.<br />Palavra da salvação.</p>"
+    "<p>Oração sobre as oblatas</p>"
+)
+
+
+def test_mass_reads_the_readings_and_answers_each_stanza():
+    parts = from_liturgy.mass_parts(MASS)
+    assert list(parts) == ["leitura-i", "salmo", "evangelho"]
+    assert sum(parts.values(), []) == [
+        ("reading", "Leitura da Primeira Epístola aos Coríntios."),
+        ("reading", "Irmãos:\nTexto."),
+        ("reading", "Palavra do Senhor."),
+        ("reading", "Graças a Deus."),
+        ("antiphon", "Um refrão em duas linhas."),
+        ("verse", "Primeira estrofe."),
+        ("antiphon", "Um refrão em duas linhas."),
+        ("verse", "Ouvi a segunda estrofe."),
+        ("antiphon", "Um refrão em duas linhas."),
+        ("antiphon", "Aleluia"),
+        ("verse", "O versículo."),
+        ("antiphon", "Aleluia"),
+        ("reading", "Evangelho de Nosso Senhor Jesus Cristo."),
+        ("reading", "Disse:\n«Sou Eu»."),
+        ("reading", "Palavra da salvação."),
+        ("reading", "Glória a Vós, Senhor."),
+    ]
+
+
+def test_mass_text_set_in_other_paragraphs():
+    html = (
+        "<p><strong>LEITURA I</strong></p><p>Leitura do Livro<br />Texto.<br />Palavra do Senhor.</p>"
+        "<p><strong>SALMO RESPONSORIAL</strong> Salmo 1</p><p>Refrão: Resposta. Repete-se<br />Ou: Outra. Repete-se</p>"
+        "<p>Estrofe. Refrão<br />Outra estrofe. Refrão</p>"
+        "<p><strong>EVANGELHO</strong> Lc 1<br />«Título»<br />Evangelho de Nosso Senhor</p><p>Texto.<br />Palavra da salvação.</p>"
+    )
+    parts = from_liturgy.mass_parts(html)
+    assert [text for part in ("salmo", "evangelho") for _, text in parts[part]] == [
+        "Resposta.", "Estrofe.", "Resposta.", "Outra estrofe.", "Resposta.", "Evangelho de Nosso Senhor.", "Texto.", "Palavra da salvação.", "Glória a Vós, Senhor."]
+
+
+def test_mass_refuses_a_text_it_cannot_follow():
+    with pytest.raises(ValueError):
+        from_liturgy.mass_parts("<p><strong>EVANGELHO</strong></p><p>Sem atribuição.</p>")
+    with pytest.raises(ValueError):
+        from_liturgy.mass_parts("<p><strong>LEITURA I</strong></p>")
+
+
+def test_a_run_ending_on_saturday_also_records_sundays_mass(monkeypatch):
+    calls = []
+    monkeypatch.delenv("R2_BUCKET", raising=False)
+    monkeypatch.setattr(daily, "run", lambda day, hours, dry_run: calls.append((day, hours)) or [])
+    daily.main(["--date", "2026-12-19", "--hours", "missa"])
+    assert calls == [("2026-12-19", ["missa"]), ("2026-12-20", ["missa"])]
+
+
+def test_mass_makes_a_file_per_reading_and_they_are_pruned():
+    masses = {"masses": [{"date": "2026-12-05", "title": "Sábado", "text": MASS}]}
+    names = [f"audio/hours/{d['date']}-{d['hour']}.mp3" for d in from_liturgy.recordings(masses, "2026-12-05", "missa")]
+    assert names[0] == "audio/hours/2026-12-05-missa-leitura-i.mp3"
+    assert len(names) == 3 and all(r2.DATED.fullmatch(name) for name in names)
+
+
+def test_the_voice_is_told_how_to_say_abencoe():
+    said = from_liturgy.number([("dismissal", "O Senhor nos abençoe.\nAbençoe."), ("text", "Ele abençoou.")])
+    assert [s["raw_text"] for s in said] == ["O Senhor nos abençô-e.\nAbençô-e.", "Ele abençoou."]
+
+
+@pytest.mark.parametrize("sequence", ["SEQUÊNCIA", "Sequência (facultativa)", "SEQUENCIA"])
+def test_mass_title_case_readings_and_every_form_of_sequence(sequence):
+    reading = "<p>Leitura {} Rm 1</p><p>Leitura do Livro {}<br />Texto.<br />Palavra do Senhor.</p>"
+    html = (
+        reading.format("I", "um") + "<p>SALMO RESPONSORIAL Salmo 1</p><p>Refrão: Resposta. Repete-se</p><p>Estrofe.</p>"
+        + f"<p><em>{sequence}</em></p><p>Hino que não se lê.</p>" + reading.format("II", "dois")
+        + "<p>EVANGELHO</p><p>Evangelho de Nosso Senhor<br />Texto.<br />Palavra da salvação.</p>"
+    )
+    parts = from_liturgy.mass_parts(html)
+    assert list(parts) == ["leitura-i", "salmo", "leitura-ii", "evangelho"]
+    assert parts["leitura-ii"][0] == ("reading", "Leitura do Livro dois.")
+    assert not any("Hino" in text for blocks in parts.values() for _, text in blocks)
+
+
+def test_mass_leaves_out_the_procession_gospel_before_the_first_reading():
+    gospel = "<p>EVANGELHO</p><p>Evangelho de Nosso Senhor<br />{}.<br />Palavra da salvação.</p>"
+    html = (gospel.format("Procissão") + "<p>LEITURA I</p><p>Leitura do Livro<br />Texto.<br />Palavra do Senhor.</p>"
+            + gospel.format("Paixão"))
+    parts = from_liturgy.mass_parts(html)
+    assert list(parts) == ["leitura-i", "evangelho"]
+    assert ("reading", "Paixão.") in parts["evangelho"]

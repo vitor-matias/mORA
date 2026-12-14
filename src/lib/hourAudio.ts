@@ -1,6 +1,6 @@
 /**
  * Where the pre-generated reading of an Hour lives (scripts/audio uploads one
- * MP3 per day and Hour). Null when no audio host is configured, or for the
+ * MP3 per day and Hour, and one per reading of the Mass, whose part is the subHour). Null when no audio host is configured, or for the
  * Hours that are never generated.
  */
 export function hourAudioUrl(
@@ -11,8 +11,9 @@ export function hourAudioUrl(
 ): string | null {
     const host = base?.trim();
     const name = hour === 'laudes' || hour === 'vesperas' || hour === 'completas' ? hour
+        : hour === 'missa' ? subHour && `missa-${subHour}`
         : hour === 'oficio' ? 'leitura'
-        : hour === 'intermedia' && subHour === 'Sexta' ? 'sexta'
+        : hour === 'intermedia' ? ({ 'Tércia': 'tercia', 'Sexta': 'sexta', 'Noa': 'noa' } as Record<string, string>)[subHour ?? ''] ?? null
             : null;
     if (!host || !name) return null;
     return `${host.replace(/\/+$/, '')}/audio/hours/${date}-${name}.mp3`;
