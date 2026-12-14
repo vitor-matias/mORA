@@ -477,6 +477,10 @@ def build(day: dict, date: str, hour: str = "laudes") -> dict:
     return {"date": date, "hour": hour, "sections": number(sections)}
 
 
+# Words the voice reads badly, as it is told to say them; the screen keeps the spelling.
+SAID_AS = ((re.compile(r"\b([Aa])bençoe\b"), r"\1bençô-e"),)  # otherwise heard as "abençói"
+
+
 def number(blocks: list[tuple[str, str]]) -> list[dict]:
     groups: list[tuple[str, list[str]]] = []
     for kind, text in blocks:
@@ -502,6 +506,8 @@ def number(blocks: list[tuple[str, str]]) -> list[dict]:
         closing = BEFORE_DOXOLOGY_MS if doxology_next else BEFORE_AMEN_MS if amen_next else LINKING_PAUSE_MS.get(kind, PART_PAUSE_MS)
         pieces[-1] = (pieces[-1][0], closing)
         for i, (text, pause) in enumerate(pieces, 1):
+            for word, said in SAID_AS:
+                text = word.sub(said, text)
             section = {"id": f"{n:02d}_{kind}" + (f"_{i}" if len(pieces) > 1 else ""),
                        "type": kind, "voice": "cantor", "raw_text": text}
             section["pause_after_ms"] = pause

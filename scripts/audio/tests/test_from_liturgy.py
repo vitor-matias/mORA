@@ -577,3 +577,8 @@ def test_mass_makes_a_file_per_reading_and_they_are_pruned():
     names = [f"audio/hours/{d['date']}-{d['hour']}.mp3" for d in from_liturgy.recordings(masses, "2026-12-05", "missa")]
     assert names[0] == "audio/hours/2026-12-05-missa-leitura-i.mp3"
     assert len(names) == 3 and all(r2.DATED.fullmatch(name) for name in names)
+
+
+def test_the_voice_is_told_how_to_say_abencoe():
+    said = from_liturgy.number([("dismissal", "O Senhor nos abençoe.\nAbençoe."), ("text", "Ele abençoou.")])
+    assert [s["raw_text"] for s in said] == ["O Senhor nos abençô-e.\nAbençô-e.", "Ele abençoou."]
