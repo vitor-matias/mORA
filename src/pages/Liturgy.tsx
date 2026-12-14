@@ -423,7 +423,12 @@ export default function Liturgy() {
                 <button
                     key={value}
                     type="button"
-                    onClick={() => { stopScroll(); setMassMode(value); }}
+                    onClick={() => {
+                        stopScroll();
+                        // Paused first, or the rebuilt player would carry on from the one it replaces.
+                        if (value !== massMode) document.querySelectorAll('audio').forEach((a) => a.pause());
+                        setMassMode(value);
+                    }}
                     aria-pressed={massMode === value}
                     title={hint}
                     className={`flex-1 px-1.5 py-1.5 rounded-lg text-sm font-medium transition-colors ${
@@ -615,7 +620,7 @@ export default function Liturgy() {
                                 <div dangerouslySetInnerHTML={articleHtml} />
                                 {audioSlots.map(({ part, label, slot }) => {
                                     const src = hourAudioUrl(import.meta.env.VITE_AUDIO_BASE_URL, selectedDateStr, 'missa', part);
-                                    // shortcut: switching mode rebuilds the text, so a reading being played stops.
+                                    // shortcut: switching mode rebuilds the text, so a reading being played is stopped, not carried over.
                                     return src && createPortal(<HourAudio src={src} label={label} className="my-3" events={pauseOthers} />, slot, src);
                                 })}
                             </article>

@@ -411,7 +411,11 @@ def mass_parts(html: str) -> dict[str, list[tuple[str, str]]]:
     out: dict[str, list[tuple[str, str]]] = {}
     before_gospel: list[tuple[str, str]] = []
     done, last = set(), ""
-    for kind, numeral, part in parts:
+    # As the page does, start at the first reading: Palm Sunday's procession has a Gospel of its own before it.
+    start = next((i for i, (kind, _, _) in enumerate(parts) if kind == "LEITURA"), None)
+    if start is None:
+        raise ValueError("the Mass has no first reading; the feed layout is not understood")
+    for kind, numeral, part in parts[start:]:
         # The same part again is its short or alternative form.
         key = (kind, numeral) if kind != "SALMO RESPONSORIAL" else (kind, last)
         if kind.startswith("SEQU") or key in done:

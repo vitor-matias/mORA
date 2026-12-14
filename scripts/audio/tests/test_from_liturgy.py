@@ -549,11 +549,13 @@ def test_mass_reads_the_readings_and_answers_each_stanza():
 
 def test_mass_text_set_in_other_paragraphs():
     html = (
+        "<p><strong>LEITURA I</strong></p><p>Leitura do Livro<br />Texto.<br />Palavra do Senhor.</p>"
         "<p><strong>SALMO RESPONSORIAL</strong> Salmo 1</p><p>Refrão: Resposta. Repete-se<br />Ou: Outra. Repete-se</p>"
         "<p>Estrofe. Refrão<br />Outra estrofe. Refrão</p>"
         "<p><strong>EVANGELHO</strong> Lc 1<br />«Título»<br />Evangelho de Nosso Senhor</p><p>Texto.<br />Palavra da salvação.</p>"
     )
-    assert [text for blocks in from_liturgy.mass_parts(html).values() for _, text in blocks] == [
+    parts = from_liturgy.mass_parts(html)
+    assert [text for part in ("salmo", "evangelho") for _, text in parts[part]] == [
         "Resposta.", "Estrofe.", "Resposta.", "Outra estrofe.", "Resposta.", "Evangelho de Nosso Senhor.", "Texto.", "Palavra da salvação.", "Glória a Vós, Senhor."]
 
 
@@ -596,3 +598,12 @@ def test_mass_title_case_readings_and_every_form_of_sequence(sequence):
     assert list(parts) == ["leitura-i", "salmo", "leitura-ii", "evangelho"]
     assert parts["leitura-ii"][0] == ("reading", "Leitura do Livro dois.")
     assert not any("Hino" in text for blocks in parts.values() for _, text in blocks)
+
+
+def test_mass_leaves_out_the_procession_gospel_before_the_first_reading():
+    gospel = "<p>EVANGELHO</p><p>Evangelho de Nosso Senhor<br />{}.<br />Palavra da salvação.</p>"
+    html = (gospel.format("Procissão") + "<p>LEITURA I</p><p>Leitura do Livro<br />Texto.<br />Palavra do Senhor.</p>"
+            + gospel.format("Paixão"))
+    parts = from_liturgy.mass_parts(html)
+    assert list(parts) == ["leitura-i", "evangelho"]
+    assert ("reading", "Paixão.") in parts["evangelho"]
