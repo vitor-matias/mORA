@@ -599,6 +599,9 @@ export default function LiturgiaHoras() {
             className={className}
             style={style}
             onShown={onShown}
+            // Listening to the end counts as praying it, like reading to the end. The date is checked when it
+            // ends, as the day may have turned without a render; a second count in one day does nothing.
+            events={{ onEnded: () => { if (activeHour && selectedDateStr === formatISODate(getDefaultHoursDate())) markAsPrayed(activeHour); } }}
         />
     );
 
