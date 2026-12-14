@@ -118,7 +118,11 @@ function loadSecretKey() {
 // ── The feeds ────────────────────────────────────────────────────────────
 
 async function fetchText(url, label) {
-    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    const res = await fetch(url, {
+        // liturgia.pt answers GitHub's runners 403; try naming the client.
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; agenda-publisher/1.0)' },
+        signal: AbortSignal.timeout(30_000),
+    });
     if (!res.ok) throw new Error(`${label} responded ${res.status}`);
     const text = await res.text();
     if (!text) throw new Error(`${label} responded with an empty body`);
