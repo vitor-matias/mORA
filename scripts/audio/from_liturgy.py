@@ -311,7 +311,7 @@ def sections_from_html(html: str, part: str, gloria: str = DOXOLOGY) -> list[tup
 
 
 # A line of the Mass text that opens a part; upper case, so "Leitura do Livro de…" is not one.
-MASS_HEADER = re.compile(r"(LEITURA|Leitura I|SALMO RESPONSORIAL|SEQUÊNCIA|ALELUIA\b(?!\.)|ACLAMAÇÃO|EVANGELHO)(?:\s+(I{1,3}|IV|VI{0,3}|V)\b)?")
+MASS_HEADER = re.compile(r"(LEITURA|Leitura(?=\s+I{1,3}\b)|SALMO RESPONSORIAL|(?i:SEQU[EÊ]NCIA)|ALELUIA\b(?!\.)|ACLAMAÇÃO|EVANGELHO)(?:\s+(I{1,3}|IV|VI{0,3}|V)\b)?")
 ATTRIBUTION = re.compile(r"(?:N )?(?:Leitura d|Evangelho de Nosso)")
 ENDING = re.compile(r"Palavra d[ao] (?:Senhor|salvação)\.?")
 # "Ou" opens an alternative; "Ouvi, Senhor" does not.
@@ -405,7 +405,7 @@ def mass_parts(html: str) -> dict[str, list[tuple[str, str]]]:
     for paragraph in mass_paragraphs(html):
         header = MASS_HEADER.match(paragraph[0])
         if header:
-            parts.append((header[1].upper().replace("LEITURA I", "LEITURA"), header[2] or "", [paragraph]))
+            parts.append((header[1].upper(), header[2] or "", [paragraph]))
         elif parts:
             parts[-1][2].append(paragraph)
     out: dict[str, list[tuple[str, str]]] = {}
@@ -414,7 +414,7 @@ def mass_parts(html: str) -> dict[str, list[tuple[str, str]]]:
     for kind, numeral, part in parts:
         # The same part again is its short or alternative form.
         key = (kind, numeral) if kind != "SALMO RESPONSORIAL" else (kind, last)
-        if kind == "SEQUÊNCIA" or key in done:
+        if kind.startswith("SEQU") or key in done:
             continue
         done.add(key)
         if kind == "EVANGELHO":

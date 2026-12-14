@@ -582,3 +582,17 @@ def test_mass_makes_a_file_per_reading_and_they_are_pruned():
 def test_the_voice_is_told_how_to_say_abencoe():
     said = from_liturgy.number([("dismissal", "O Senhor nos abençoe.\nAbençoe."), ("text", "Ele abençoou.")])
     assert [s["raw_text"] for s in said] == ["O Senhor nos abençô-e.\nAbençô-e.", "Ele abençoou."]
+
+
+@pytest.mark.parametrize("sequence", ["SEQUÊNCIA", "Sequência (facultativa)", "SEQUENCIA"])
+def test_mass_title_case_readings_and_every_form_of_sequence(sequence):
+    reading = "<p>Leitura {} Rm 1</p><p>Leitura do Livro {}<br />Texto.<br />Palavra do Senhor.</p>"
+    html = (
+        reading.format("I", "um") + "<p>SALMO RESPONSORIAL Salmo 1</p><p>Refrão: Resposta. Repete-se</p><p>Estrofe.</p>"
+        + f"<p><em>{sequence}</em></p><p>Hino que não se lê.</p>" + reading.format("II", "dois")
+        + "<p>EVANGELHO</p><p>Evangelho de Nosso Senhor<br />Texto.<br />Palavra da salvação.</p>"
+    )
+    parts = from_liturgy.mass_parts(html)
+    assert list(parts) == ["leitura-i", "salmo", "leitura-ii", "evangelho"]
+    assert parts["leitura-ii"][0] == ("reading", "Leitura do Livro dois.")
+    assert not any("Hino" in text for blocks in parts.values() for _, text in blocks)
