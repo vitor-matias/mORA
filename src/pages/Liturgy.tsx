@@ -273,8 +273,14 @@ export default function Liturgy() {
     // Where each reading's player goes: an element put after its heading in the text.
     const [audioSlots, setAudioSlots] = useState<{ part: string; label: string; slot: HTMLElement }[]>([]);
     useLayoutEffect(() => {
+        const article = articleRef.current;
+        const first = article?.querySelector('#leitura-i');
         const found = READING_AUDIO.flatMap(([part, label]) => {
-            const heading = articleRef.current?.querySelector(`#${part}`);
+            // Palm Sunday's procession has a Gospel before the first reading; the recording is of the one after.
+            const heading = part === 'evangelho'
+                ? Array.from(article?.querySelectorAll('[id^="evangelho"]') ?? []).find(
+                    (h) => !first || first.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING)
+                : article?.querySelector(`#${part}`);
             if (!heading) return [];
             const slot = document.createElement('div');
             heading.after(slot);
