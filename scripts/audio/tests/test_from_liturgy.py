@@ -62,7 +62,7 @@ def test_laudes_skips_the_opening_and_keeps_the_individual_dismissal():
         ("preces", "Dizendo:\nOuvi-nos."),
         ("preces", "Senhor,\najudai."),
         ("preces", "Ouvi-nos."),
-        ("dismissal", "Abençoe.\nAmen."),
+        ("dismissal", "Abençô-e.\nAmen."),
     ]
 
 
