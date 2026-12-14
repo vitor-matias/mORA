@@ -9,6 +9,9 @@ describe('hourAudioUrl', () => {
         expect(hourAudioUrl(base, '2026-12-05', 'laudes', null)).toBe('https://audio.example/audio/hours/2026-12-05-laudes.mp3');
         expect(hourAudioUrl(base, '2026-12-05', 'vesperas', null)).toBe('https://audio.example/audio/hours/2026-12-05-vesperas.mp3');
         expect(hourAudioUrl(base, '2026-12-05', 'intermedia', 'Sexta')).toBe('https://audio.example/audio/hours/2026-12-05-sexta.mp3');
+        expect(hourAudioUrl(base, '2026-12-05', 'intermedia', 'Tércia')).toBe('https://audio.example/audio/hours/2026-12-05-tercia.mp3');
+        expect(hourAudioUrl(base, '2026-12-05', 'intermedia', 'Noa')).toBe('https://audio.example/audio/hours/2026-12-05-noa.mp3');
+        expect(hourAudioUrl(base, '2026-12-05', 'missa', 'leitura-i')).toBe('https://audio.example/audio/hours/2026-12-05-missa-leitura-i.mp3');
     });
 
     it('names the Office of Readings leitura', () => {
@@ -16,7 +19,7 @@ describe('hourAudioUrl', () => {
     });
 
     it('offers nothing for other Hours', () => {
-        for (const [hour, sub] of [['intermedia', 'Noa'], ['intermedia', null]] as const) {
+        for (const [hour, sub] of [['intermedia', null], ['missa', null]] as const) {
             expect(hourAudioUrl(base, '2026-12-05', hour, sub)).toBeNull();
         }
     });

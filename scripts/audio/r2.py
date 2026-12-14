@@ -18,7 +18,7 @@ PIECES = "audio/pt-pt"
 ORPHAN_DAYS = 7
 # R2 is free up to 10 GB. Nothing is deleted for its age: past this size the oldest days go.
 SIZE_LIMIT = 9 * 10**9
-DATED = re.compile(r"(?:audio/hours|manifests)/(\d{4}-\d{2}-\d{2})-[a-z]+\.(?:mp3|json)")
+DATED = re.compile(r"(?:audio/hours|manifests)/(\d{4}-\d{2}-\d{2})-[a-z]+(?:-[a-z]+)*\.(?:mp3|json)")
 PIECE = re.compile(r"audio/pt-pt/([0-9a-f]{16})\.(?:opus|mp3)")  # .opus: pieces made before fish MP3s were kept as sent
 CONTENT_TYPES = {".opus": "audio/ogg", ".mp3": "audio/mpeg", ".json": "application/json"}
 

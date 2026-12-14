@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch one day's Office of Readings, Laudes (with the Invitatory), Sexta or Vespers and write the sections JSON generate_audio.py reads.
+"""Fetch one day's Hour (the Invitatory goes with Laudes) or the readings of its Mass and write the sections JSON generate_audio.py reads.
 
 The output holds copyrighted liturgical text: data/liturgy/ is git ignored.
 """
@@ -9,12 +9,13 @@ import json
 import re
 import sys
 import urllib.request
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 
 API = "https://apiapp.glauco.it/liturgiadashoras/graphql"
 QUERY = """query($date: String!) { liturgyWithMemories(date: $date, rite: "portoghese") {
-    masses { date } memories { parts { title verses { order text } } } } }"""
+    masses { date title text } memories { parts { title verses { order text } } } } }"""
 # h3 heading prefix -> section type; longest prefixes first.
 TYPES = (
     ("Hino", "hymn"), ("Salmodia", "psalm"), ("Leitura breve", "reading"), ("Primeira leitura", "reading"), ("Segunda leitura", "lesson"),
@@ -27,10 +28,13 @@ TYPES = (
 DOXOLOGY = "Glória ao Pai e ao Filho *\ne ao Espírito Santo,\ncomo era no princípio *\nagora e sempre. Amen."
 HOURS = {
     "laudes": (("Invitatório",), ("Laudes",)),
+    "tercia": (("Tércia",),),
     "sexta": (("Sexta",),),
+    "noa": (("Noa",),),
     "vesperas": (("Vésperas", "Vésperas I", "Vésperas II"),),
     # On Sundays and solemnities the feed names it after the Vespers it follows.
     "completas": (("Completas", "Compl. dep. Vésp. I", "Compl. dep. Vésp. II"),),
+    "missa": (),  # not an Hour: the readings of the Mass, one file per reading
     # Last: it is the longest, and a job cut off at its time limit must not cost the Hours already working.
     "leitura": (("Ofício de Leitura",),),
 }
@@ -40,10 +44,10 @@ GROUPED = {"hymn", "psalm", "canticle", "preces", "reading", "lesson"}
 HALF_PAUSE_MS = 400
 VERSE_PAUSE_MS = 600
 STANZA_PAUSE_MS = 900
-VERSED = {"psalm", "canticle", "doxology"}
+VERSED = {"psalm", "canticle", "doxology", "verse"}  # "verse": a stanza of the Mass psalm, answered by its refrain
 # The silence that closes a whole part; antiphons and doxologies lead straight on, so theirs is shorter.
 PART_PAUSE_MS = 2500
-LINKING_PAUSE_MS = {"antiphon": 1500, "doxology": 1800, "oremos": 1000}
+LINKING_PAUSE_MS = {"antiphon": 1500, "doxology": 1800, "oremos": 1000, "verse": 1500}
 BEFORE_DOXOLOGY_MS = 1500
 BEFORE_AMEN_MS = 700
 MARKER = re.compile(r"(?:V\.|R\.|Ant\.?(?:\s*\d+)?|—)$")
@@ -306,11 +310,151 @@ def sections_from_html(html: str, part: str, gloria: str = DOXOLOGY) -> list[tup
     return out
 
 
-def build(day: dict, date: str, hour: str = "laudes") -> dict:
+# A line of the Mass text that opens a part; upper case, so "Leitura do Livro de…" is not one.
+MASS_HEADER = re.compile(r"(LEITURA|Leitura I|SALMO RESPONSORIAL|SEQUÊNCIA|ALELUIA\b(?!\.)|ACLAMAÇÃO|EVANGELHO)(?:\s+(I{1,3}|IV|VI{0,3}|V)\b)?")
+ATTRIBUTION = re.compile(r"(?:N )?(?:Leitura d|Evangelho de Nosso)")
+ENDING = re.compile(r"Palavra d[ao] (?:Senhor|salvação)\.?")
+# "Ou" opens an alternative; "Ouvi, Senhor" does not.
+ALTERNATIVE = re.compile(r"Ou\b")
+# Who speaks in the Passion (narrator, Jesus, others, the people): printed, not said.
+SPEAKER = re.compile(r"^(?:[NJRS]|✠|\+)\s+")
+
+
+def mass_paragraphs(html: str) -> list[list[str]]:
+    paragraphs = []
+    for body in re.findall(r"<p[^>]*>(.*?)</p>", html.replace("\xad", "").replace("&shy;", ""), re.S):
+        lines = (unescape(re.sub(r"<[^>]+>", "", line)).replace("\xa0", " ") for line in re.split(r"<br\s*/?>", body))
+        lines = [" ".join(line.split()) for line in lines]
+        if any(lines):
+            paragraphs.append([line for line in lines if line])
+    return paragraphs
+
+
+def scripture(part: list[list[str]], label: str) -> list[tuple[str, str]]:
+    """Attribution, text and "Palavra …": what is between the header and the attribution is commentary and titles."""
+    every = [line for paragraph in part for line in paragraph][1:]
+    start = next((i for i, line in enumerate(every) if ATTRIBUTION.match(line)), None)
+    if start is None:
+        raise ValueError(f"{label}: no reading found; the feed layout is not understood")
+    passion = every[start].startswith("N ")
+    lines = []
+    for line in every[start:]:
+        if passion:
+            line = SPEAKER.sub("", line)
+        if ENDING.fullmatch(line):
+            head = [lines.pop(0)]
+            while lines and lines[0][:1].islower():  # a long attribution wraps onto a second line
+                head.append(lines.pop(0))
+            text = "\n".join(lines)
+            if not text:
+                raise ValueError(f"{label}: the reading is empty")
+            # The people's answer is not in the feed; these are the words the guided Mass prints (massGuide.ts).
+            answer = "Glória a Vós, Senhor." if "salvação" in line else "Graças a Deus."
+            return [("reading", " ".join(head).rstrip(".:") + "."), ("reading", text), ("reading", line), ("reading", answer)]
+        lines.append(line)
+    raise ValueError(f'{label}: no "Palavra …" closes it; the feed layout is not understood')
+
+
+def responsory(part: list[list[str]], label: str) -> list[tuple[str, str]]:
+    """The psalm, or the verse before the Gospel: the refrain, then each stanza answered by it."""
+    # Some days set the refrain apart from the label and reference, in the paragraph after.
+    if len(part) > 1 and not any(line.startswith("Refrão") for line in part[0]) and part[1][0].startswith("Refrão"):
+        part = [part[0] + part[1], *part[2:]]
+    lines = part[0][1:]  # the first line is the label and the reference
+    refrain = ""
+    start = next((i for i, line in enumerate(lines) if line.startswith("Refrão")), None)
+    if start is not None:
+        end = next((i for i in range(start, len(lines)) if re.search(r"(?:[.!?»]|Repete-se)(?:\s*R\.)?$", lines[i])), len(lines) - 1)
+        refrain = re.sub(r"^Refrão\s*[:.]?|Repete-se\.?$|\bR\.$", "", " ".join(lines[start:end + 1])).strip()
+        if len(refrain) > 200:
+            raise ValueError(f"{label}: the refrain runs on into the verses; the feed layout is not understood")
+        lines = lines[end + 1:]
+    else:
+        lines = []
+    # Alternative refrains may follow, each on its own line or lines.
+    stanzas, other = [], False
+    first = []
+    for line in lines:
+        other = other or bool(ALTERNATIVE.match(line))
+        if not other and not line.startswith("Repete-se"):
+            first.append(line)
+        other = other and not re.search(r"(?:[.!?»]|Repete-se)$", line)
+    for paragraph in [first, *part[1:]]:
+        if paragraph and ALTERNATIVE.match(paragraph[0]):
+            if stanzas:
+                break  # an alternative psalm or verse
+            continue
+        if not paragraph or re.match(r"\d|Diz-se|Não se|Repete-se", paragraph[0]):
+            continue  # rubrics
+        # "Refrão" marks where each stanza ends, and one paragraph can hold two.
+        stanzas += filter(None, map(str.strip, re.split(r"\b(?:Refrão\.?|R\.)[ \t]*(?=\n|$)", "\n".join(paragraph))))
+        if stanzas and label != "SALMO RESPONSORIAL":
+            break  # one verse only before the Gospel
+    if not stanzas:
+        raise ValueError(f"{label}: no verses found; the feed layout is not understood")
+    answer = [("antiphon", refrain)] if refrain else []
+    return answer + [block for stanza in stanzas for block in [("verse", stanza), *answer]]
+
+
+def mass_parts(html: str) -> dict[str, list[tuple[str, str]]]:
+    """What to read of each reading, the psalm and the Gospel: no prayers, commentaries, titles or Sequence.
+
+    The keys are the page's section ids (src/lib/readingHtml.ts); the verse before the Gospel goes with it.
+    """
+    parts: list[tuple[str, str, list[list[str]]]] = []
+    for paragraph in mass_paragraphs(html):
+        header = MASS_HEADER.match(paragraph[0])
+        if header:
+            parts.append((header[1].upper().replace("LEITURA I", "LEITURA"), header[2] or "", [paragraph]))
+        elif parts:
+            parts[-1][2].append(paragraph)
+    out: dict[str, list[tuple[str, str]]] = {}
+    before_gospel: list[tuple[str, str]] = []
+    done, last = set(), ""
+    for kind, numeral, part in parts:
+        # The same part again is its short or alternative form.
+        key = (kind, numeral) if kind != "SALMO RESPONSORIAL" else (kind, last)
+        if kind == "SEQUÊNCIA" or key in done:
+            continue
+        done.add(key)
+        if kind == "EVANGELHO":
+            out["evangelho"] = before_gospel + scripture(part, kind)
+            return out
+        if kind == "LEITURA":
+            last = f"leitura-{(numeral or 'I').lower()}"
+            out[last] = scripture(part, last)
+        elif kind == "SALMO RESPONSORIAL":
+            out["salmo" if "salmo" not in out else f"salmo-{last}"] = responsory(part, kind)
+        else:
+            before_gospel = responsory(part, kind)
+    raise ValueError("the Mass has no Gospel that can be read; the feed layout is not understood")
+
+
+def recordings(day: dict, date: str, hour: str) -> list[dict]:
+    """The files to make for one entry of HOURS: one per Hour, but one per reading for the Mass."""
+    return mass(day, date) if hour == "missa" else [build(day, date, hour)]
+
+
+def confirmed_masses(day: dict, date: str) -> list:
     masses = day.get("masses") or []
     # The feed has served another day's data before; never voice the wrong day.
     if not masses or any(m["date"] != date for m in masses):
         raise ValueError(f"the feed did not confirm the date {date}")
+    return masses
+
+
+def mass(day: dict, date: str) -> list[dict]:
+    # The first Mass is the one the page shows.
+    first = confirmed_masses(day, date)[0]
+    # shortcut: the Vigil has optional readings and alternatives this cannot tell apart; record none of it.
+    if first["title"].startswith("Vigília Pascal"):
+        raise ValueError("the Easter Vigil is not recorded")
+    return [{"date": date, "hour": f"missa-{part}", "sections": number(blocks)}
+            for part, blocks in mass_parts(first["text"]).items()]
+
+
+def build(day: dict, date: str, hour: str = "laudes") -> dict:
+    confirmed_masses(day, date)
     parts = {p["title"]: p for p in day["memories"][0]["parts"]}
     chosen = []
     for titles in HOURS[hour]:
@@ -389,18 +533,21 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--date", required=True, help="YYYY-MM-DD")
     parser.add_argument("--hour", choices=sorted(HOURS), default="laudes")
-    parser.add_argument("--output", type=Path, help="default: data/liturgy/<date>-<hour>.json")
+    parser.add_argument("--output", type=Path, help="default: data/liturgy/<date>-<hour>.json; not for missa, which is several files")
     args = parser.parse_args(argv)
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args.date):
         parser.error("--date must be YYYY-MM-DD")
+    if args.hour == "missa" and args.output:
+        parser.error("--output cannot be used with missa")
     try:
-        data = build(fetch(args.date), args.date, args.hour)
+        made = recordings(fetch(args.date), args.date, args.hour)
     except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    output = args.output or Path(f"data/liturgy/{args.date}-{args.hour}.json")
-    write_json(output, data)
-    print(f"{len(data['sections'])} sections -> {output}")
+    for data in made:
+        output = args.output or Path(f"data/liturgy/{args.date}-{data['hour']}.json")
+        write_json(output, data)
+        print(f"{len(data['sections'])} sections -> {output}")
     return 0
 
 

@@ -595,7 +595,7 @@ export default function LiturgiaHoras() {
         <HourAudio
             key={audioSrc}
             src={audioSrc}
-            label={activeHour === 'intermedia' ? 'Sexta' : selectedMoment?.label ?? ''}
+            label={activeHour === 'intermedia' ? activeSubHour ?? '' : selectedMoment?.label ?? ''}
             className={className}
             style={style}
             onShown={onShown}

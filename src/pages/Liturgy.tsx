@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, ChevronLeft, RotateCcw } from "lucide-react";
 import { enrichReadingHtml, extractReadings } from "@/lib/readingHtml";
@@ -16,6 +17,8 @@ import { AutoScrollButton, AutoScrollSpeedRow, AutoScrollFab } from "@/component
 import { DayCard } from "@/components/DayInfo";
 import { DateNav } from "@/components/DateNav";
 import { SaintOfDayCard } from "@/components/SaintOfDay";
+import { HourAudio } from "@/components/HourAudio";
+import { hourAudioUrl } from "@/lib/hourAudio";
 
 
 // Parses a ?date=YYYY-MM-DD param. Round-trip check because JS normalizes
@@ -33,6 +36,17 @@ function parseDateParam(param: string | null): Date | null {
 
 
 interface TocEntry { id: string; label: string; }
+
+// The Mass has one recording per reading (scripts/audio): the section id it goes under, and its name.
+const READING_AUDIO = [
+    ['leitura-i', 'Leitura I'], ['salmo', 'Salmo'], ['leitura-ii', 'Leitura II'], ['evangelho', 'Evangelho'],
+];
+
+// One reading at a time.
+const pauseOthers = {
+    onPlaying: (e: React.SyntheticEvent<HTMLAudioElement>) =>
+        document.querySelectorAll('audio').forEach((a) => { if (a !== e.currentTarget) a.pause(); }),
+};
 
 export default function Liturgy() {
     const navigate = useNavigate();
@@ -253,6 +267,22 @@ export default function Liturgy() {
         // selectedDateStr is the stable identity of selectedDate
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [liturgy, massMode, dayInfo, selectedDateStr]);
+
+    // The same object until the text changes: a new one would rewrite the article and drop the players' places.
+    const articleHtml = useMemo(() => ({ __html: displayHtml }), [displayHtml]);
+    // Where each reading's player goes: an element put after its heading in the text.
+    const [audioSlots, setAudioSlots] = useState<{ part: string; label: string; slot: HTMLElement }[]>([]);
+    useLayoutEffect(() => {
+        const found = READING_AUDIO.flatMap(([part, label]) => {
+            const heading = articleRef.current?.querySelector(`#${part}`);
+            if (!heading) return [];
+            const slot = document.createElement('div');
+            heading.after(slot);
+            return [{ part, label, slot }];
+        });
+        setAudioSlots(found);
+        return () => found.forEach(({ slot }) => slot.remove());
+    }, [articleHtml, loading]);
 
     // Hands-free scrolling through the readings.
     const scroll = useAutoScroll(displayHtml);
@@ -582,7 +612,12 @@ export default function Liturgy() {
                                 "
                                 onClick={handleArticleClick}
                             >
-                                <div dangerouslySetInnerHTML={{ __html: displayHtml }} />
+                                <div dangerouslySetInnerHTML={articleHtml} />
+                                {audioSlots.map(({ part, label, slot }) => {
+                                    const src = hourAudioUrl(import.meta.env.VITE_AUDIO_BASE_URL, selectedDateStr, 'missa', part);
+                                    // shortcut: switching mode rebuilds the text, so a reading being played stops.
+                                    return src && createPortal(<HourAudio src={src} label={label} className="my-3" events={pauseOthers} />, slot, src);
+                                })}
                             </article>
 
                             {/* Completion is automatic (reaching the end of the
