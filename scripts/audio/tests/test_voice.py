@@ -95,7 +95,8 @@ def test_one_recording_is_cut_into_numbered_takes(monkeypatch, tmp_path):
     subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "concat", "-i", str(tmp_path / "list.txt"),
                     str(tmp_path / "all.wav")], check=True)
     monkeypatch.setattr(voice, "transcribe", lambda wavs: ["Dois.", "Um.", "Dois."])
-    takes, unknown = voice.split(RECORDINGS, tmp_path / "all.wav", tmp_path / "takes")
+    often = [terco("a", ["Um."], *[["Dois."]] * 5)]
+    takes, unknown = voice.split(often, tmp_path / "all.wav", tmp_path / "takes")
     assert unknown == [] and takes == {2: 2, 1: 1}
     assert sorted(p.name for p in (tmp_path / "takes").glob("*.wav")) == ["1.wav", "2-2.wav", "2.wav"]
 
@@ -113,3 +114,33 @@ def test_the_quiet_end_of_a_phrase_is_kept(tmp_path):
                     "volume='if(lt(t,1),1,0.018)':eval=frame,adelay=1000,apad=pad_dur=1", str(tmp_path / "take.wav")], check=True)
     voice.convert(tmp_path / "take.wav", tmp_path / "clip.mp3")
     assert voice.seconds(tmp_path / "clip.mp3") == pytest.approx(1.9, abs=0.2)
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("heard, takes", [
+    (["Um.", "Dois.", "Um."], {1: 1, 2: 1}),  # said once a Terço: the last time counts
+    (["Dois.", "Engano.", "Dois."], {2: 1}),  # a slip is dropped from a repeated prayer
+])
+def test_a_slip_is_not_kept(monkeypatch, tmp_path, heard, takes):
+    spoken(tmp_path / "um.wav", silence=2)
+    (tmp_path / "list.txt").write_text("file um.wav\n" * 3)
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "concat", "-i", str(tmp_path / "list.txt"),
+                    str(tmp_path / "all.wav")], check=True)
+    monkeypatch.setattr(voice, "transcribe", lambda wavs: heard)
+    often = [terco("a", ["Um."], *[["Dois."]] * 5)]
+    assert voice.split(often, tmp_path / "all.wav", tmp_path / "takes")[0] == takes
+
+
+@needs_ffmpeg
+def test_importing_a_prayer_replaces_its_earlier_takes(tmp_path):
+    first, again, public = tmp_path / "first", tmp_path / "again", tmp_path / "public"
+    first.mkdir(), again.mkdir()
+    spoken(first / "1.wav"), spoken(first / "1-2.wav"), spoken(first / "2.wav"), spoken(again / "1.wav")
+    voice.import_folder(RECORDINGS, first, public)
+    voice.import_folder(RECORDINGS, again, public)
+    um, dois = voice.clip_name("Um."), voice.clip_name("Dois.")
+    assert sorted(p.stem for p in (public / "audio" / "voice").glob("*.mp3")) == sorted([um, dois])
+    # a replaced take that comes back from the bucket is not said
+    shutil.copy(public / "audio" / "voice" / f"{um}.mp3", public / "audio" / "voice" / f"{um}-2.mp3")
+    tracks = voice.manifest(terco("a", ["Um."], ["Um."]), RECORDINGS, public, 900, 1000)["tracks"]
+    assert [t["hash"] for t in tracks] == [um, um]

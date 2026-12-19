@@ -61,7 +61,7 @@ def pull(hashes: list[str], public: Path) -> None:
 
 def pull_voice(public: Path) -> None:
     """Fetch the clips recorded in a person's voice (voice.py). Nothing here ever deletes them."""
-    _s3("sync", _remote("audio/voice"), str(public / "audio" / "voice"), "--exclude", "*", "--include", "*.mp3")
+    _s3("sync", _remote("audio/voice"), str(public / "audio" / "voice"), "--exclude", "*", "--include", "*.mp3", "--include", "takes.json")
 
 
 def push_file(path: Path, public: Path) -> None:

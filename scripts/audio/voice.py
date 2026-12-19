@@ -7,7 +7,9 @@ pausing about 3 seconds after each prayer; split (whisper.cpp) cuts it and finds
     python3 scripts/audio/voice.py import public/audio/voice/takes  # or files you named 1.m4a, ..., 5-2.m4a
     python3 scripts/audio/voice.py import public/audio/voice/takes --upload
 
-A clip recorded more than once (5.m4a, 5-2.m4a, 5-3.m4a) has its takes said in turn.
+A repeated prayer recorded more than once (5.m4a, 5-2.m4a, 5-3.m4a) has its takes said in turn. What you
+import for a number replaces all its earlier takes. In one long recording, say "engano" after a slip to drop
+the take before it; a prayer said once a Terço keeps only the last time you said it.
 Once any clip is in the bucket, beads.py records the Terço with your voice, and refuses to if one is missing.
 The Coroas keep the generated voice.
 """
@@ -79,7 +81,7 @@ def write_list(recordings: list[dict], path: Path) -> int:
     wanted, said = clips(recordings), times_said(recordings)
     lines = ["# Gravar o Terço", "",
              "Uma só gravação: lê cada oração e faz uma pausa de 3 segundos antes da seguinte. Os números não se dizem.",
-             "Se te enganares, faz a pausa e repete. As orações repetidas, diz várias vezes: as versões são ditas à vez.", ""]
+             "Se te enganares, faz a pausa, diz «engano», faz a pausa e repete. As orações repetidas, diz várias vezes: as versões são ditas à vez.", ""]
     for n, (name, text) in enumerate(wanted, 1):
         takes = next((takes for least, takes in TAKES if said[name] >= least), 1)
         hint = f" *(dito {said[name]} vezes: grava {takes} versões)*" if takes > 1 else ""
@@ -109,14 +111,17 @@ def convert(source: Path, target: Path) -> None:
 def upload(path: Path) -> None:
     """Through your wrangler login, as this machine has no R2 keys."""
     bucket = os.environ.get("R2_BUCKET") or "oremus-audio"
+    kind = "application/json" if path.suffix == ".json" else "audio/mpeg"
     subprocess.run(["npx", "--yes", "wrangler@4.154.0", "r2", "object", "put", f"{bucket}/audio/voice/{path.name}",
-                    "--file", str(path), "--content-type", "audio/mpeg", "--remote"], check=True, stdout=subprocess.DEVNULL)
+                    "--file", str(path), "--content-type", kind, "--remote"], check=True, stdout=subprocess.DEVNULL)
 
 
 # shortcut: a fixed silence threshold; raise it if a noisy room leaves the prayers in one piece.
 PAUSES = "silencedetect=noise=-40dB:d=1.5"
 # How alike what was heard and a clip's words must be. Below it the piece is reported, not used.
 ALIKE = 0.75
+# Said on its own after a slip: the take before it is dropped.
+SLIP = "engano"
 # The most pieces one prayer may fall into, when its own pauses are long.
 JOINED = 6
 
@@ -168,9 +173,11 @@ def match(heard: list[str], wanted: list[str]) -> list[tuple[int, int, int | Non
 
 def split(recordings: list[dict], source: Path, out: Path) -> tuple[Counter, list[str]]:
     """Cut one recording into numbered files. Returns the takes of each number and what was not recognised."""
+    names, said = [name for name, _ in clips(recordings)], times_said(recordings)
     wanted = [shown(text) for _, text in clips(recordings)]
     spans = pieces(source)
-    takes: Counter = Counter()
+    kept: dict[int, list[tuple[float, float]]] = {}
+    last_number = None
     unknown = []
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob("*.wav"):
@@ -183,11 +190,29 @@ def split(recordings: list[dict], source: Path, out: Path) -> tuple[Counter, lis
     for first, last, number in match(heard, wanted):
         start, end = spans[first][0], spans[last][1]
         if number is None:
-            unknown.append(f"{int(start // 60)}:{int(start % 60):02} {heard[first]}")
+            if letters(heard[first]) == SLIP and last_number:
+                kept[last_number].pop()
+                last_number = None
+            else:
+                unknown.append(f"{int(start // 60)}:{int(start % 60):02} {heard[first]}")
             continue
-        takes[number] += 1
-        cut(source, start, end, out / f"{number}{f'-{takes[number]}' if takes[number] > 1 else ''}.wav")
-    return takes, unknown
+        if said[names[number - 1]] < TAKES[-1][0]:
+            kept[number] = []  # said once: a second time is a correction
+        kept.setdefault(number, []).append((start, end))
+        last_number = number
+    for number, spoken in kept.items():
+        for take, (start, end) in enumerate(spoken, 1):
+            cut(source, start, end, out / f"{number}{f'-{take}' if take > 1 else ''}.wav")
+    return Counter({number: len(spoken) for number, spoken in kept.items() if spoken}), unknown
+
+
+def takes_of(folder: Path, names: set[str]) -> dict[str, list[str]]:
+    """clip -> the names of its files here, the first take first."""
+    takes: dict[str, list[str]] = {}
+    for path in sorted(folder.glob("*.mp3"), key=lambda p: (len(p.stem), p.stem)):
+        if path.stem.split("-")[0] in names:
+            takes.setdefault(path.stem.split("-")[0], []).append(path.stem)
+    return takes
 
 
 def import_folder(recordings: list[dict], folder: Path, public: Path) -> tuple[list[Path], list[int]]:
@@ -211,17 +236,30 @@ def import_folder(recordings: list[dict], folder: Path, public: Path) -> tuple[l
         target = out / f"{wanted[n - 1][0]}{f'-{take}' if take > 1 else ''}.mp3"
         convert(source, target)
         made.append(target)
+    # Only what was just imported is said for these clips: an earlier take of the same prayer goes.
+    imported = {wanted[n - 1][0] for n, _ in found}
+    for path in out.glob("*.mp3"):
+        if path.stem.split("-")[0] in imported and path not in made:
+            path.unlink()
+    index = out / "takes.json"
+    index.write_text(json.dumps(takes_of(out, {name for name, _ in wanted}), indent=1) + "\n", encoding="utf-8")
     recorded = {n for n, _ in found}
     return made, [n for n in range(1, len(wanted) + 1) if n not in recorded]
 
 
 def manifest(recording: dict, recordings: list[dict], public: Path, within_ms: int, after_ms: int) -> dict | None:
     """What join() needs to make this Terço from your clips, or None while you have recorded none."""
-    takes: dict[str, list[str]] = {}  # clip -> its files' names, the first take first
-    for path in sorted((public / "audio" / "voice").glob("*.mp3"), key=lambda p: (len(p.stem), p.stem)):
-        takes.setdefault(path.stem.split("-")[0], []).append(path.stem)
+    folder = public / "audio" / "voice"
     wanted = [name for name, _ in clips(recordings)]
-    if not takes.keys() & set(wanted):
+    takes = takes_of(folder, set(wanted))
+    # takes.json says which files are current: one replaced since may still be in the bucket.
+    index = folder / "takes.json"
+    if index.is_file():
+        for name, listed in json.loads(index.read_text(encoding="utf-8")).items():
+            current = [stem for stem in listed if stem in takes.get(name, ())]
+            if current:
+                takes[name] = current
+    if not takes:
         return None
     said = [(f"{step['id']}:{n}", clip_name(text), within_ms if n + 1 < len(step["texts"]) else after_ms)
             for step in recording["steps"] for n, text in enumerate(step["texts"])]
@@ -266,7 +304,7 @@ def main(argv=None) -> int:
             return 0
         made, missing = import_folder(recordings, args.folder, public)
         if args.upload:
-            for path in made:
+            for path in [*made, public / "audio" / "voice" / "takes.json"]:  # the list last: it names them
                 upload(path)
         print(f"{len(made)} clips {'uploaded' if args.upload else 'converted'}; still to record: "
               f"{', '.join(map(str, missing)) or 'none'}")
