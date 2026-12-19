@@ -1,3 +1,4 @@
+import json
 import shutil
 import subprocess
 import sys
@@ -144,3 +145,23 @@ def test_importing_a_prayer_replaces_its_earlier_takes(tmp_path):
     shutil.copy(public / "audio" / "voice" / f"{um}.mp3", public / "audio" / "voice" / f"{um}-2.mp3")
     tracks = voice.manifest(terco("a", ["Um."], ["Um."]), RECORDINGS, public, 900, 1000)["tracks"]
     assert [t["hash"] for t in tracks] == [um, um]
+
+
+@needs_ffmpeg
+def test_importing_from_another_folder_keeps_what_was_listed_and_counts_what_is_there(tmp_path):
+    takes, public = tmp_path / "takes", tmp_path / "public"
+    takes.mkdir()
+    spoken(takes / "2.wav")
+    out = public / "audio" / "voice"
+    out.mkdir(parents=True)
+    um = voice.clip_name("Um.")
+    (out / "takes.json").write_text(json.dumps({um: [um]}))  # fetched from the bucket; the clip is not here
+    _, missing = voice.import_folder(RECORDINGS, takes, public)
+    assert missing == [3]
+    assert json.loads((out / "takes.json").read_text()) == {um: [um], voice.clip_name("Dois."): [voice.clip_name("Dois.")]}
+
+
+def test_take_zero_is_refused(tmp_path):
+    (tmp_path / "1-0.wav").touch()
+    with pytest.raises(ValueError, match="numbered from 1"):
+        voice.import_folder(RECORDINGS, tmp_path, tmp_path / "public")

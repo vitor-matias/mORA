@@ -108,11 +108,23 @@ def convert(source: Path, target: Path) -> None:
         part.unlink(missing_ok=True)
 
 
+def stored(name: str) -> str:
+    return f"{os.environ.get('R2_BUCKET') or 'oremus-audio'}/audio/voice/{name}"
+
+
+def fetch_index(folder: Path) -> None:
+    """Start from the bucket's list of current takes, so that an upload does not forget what this folder lacks."""
+    folder.mkdir(parents=True, exist_ok=True)
+    got = subprocess.run(["npx", "--yes", "wrangler@4.154.0", "r2", "object", "get", stored("takes.json"),
+                          "--file", str(folder / "takes.json"), "--remote"], capture_output=True, text=True)
+    if got.returncode and "key does not exist" not in got.stdout + got.stderr:
+        raise OSError(f"could not read the bucket's takes.json, nothing uploaded: {got.stderr.strip()[-300:]}")
+
+
 def upload(path: Path) -> None:
     """Through your wrangler login, as this machine has no R2 keys."""
-    bucket = os.environ.get("R2_BUCKET") or "oremus-audio"
     kind = "application/json" if path.suffix == ".json" else "audio/mpeg"
-    subprocess.run(["npx", "--yes", "wrangler@4.154.0", "r2", "object", "put", f"{bucket}/audio/voice/{path.name}",
+    subprocess.run(["npx", "--yes", "wrangler@4.154.0", "r2", "object", "put", stored(path.name),
                     "--file", str(path), "--content-type", kind, "--remote"], check=True, stdout=subprocess.DEVNULL)
 
 
@@ -224,6 +236,8 @@ def import_folder(recordings: list[dict], folder: Path, public: Path) -> tuple[l
         if not number:
             continue
         n, take = int(number[1]), int(number[2] or 1)
+        if take < 1:
+            raise ValueError(f"{source.name}: takes are numbered from 1")
         if not 1 <= n <= len(wanted):
             raise ValueError(f"{source.name}: no such number in the list")
         if (n, take) in found:
@@ -241,10 +255,13 @@ def import_folder(recordings: list[dict], folder: Path, public: Path) -> tuple[l
     for path in out.glob("*.mp3"):
         if path.stem.split("-")[0] in imported and path not in made:
             path.unlink()
+    # Only the imported clips' entries change: this folder may hold fewer clips than the bucket does.
     index = out / "takes.json"
-    index.write_text(json.dumps(takes_of(out, {name for name, _ in wanted}), indent=1) + "\n", encoding="utf-8")
-    recorded = {n for n, _ in found}
-    return made, [n for n in range(1, len(wanted) + 1) if n not in recorded]
+    listed = json.loads(index.read_text(encoding="utf-8")) if index.is_file() else {}
+    listed.update(takes_of(out, imported))
+    index.write_text(json.dumps(listed, indent=1) + "\n", encoding="utf-8")
+    recorded = listed.keys() | takes_of(out, {name for name, _ in wanted}).keys()
+    return made, [n for n, (name, _) in enumerate(wanted, 1) if name not in recorded]
 
 
 def manifest(recording: dict, recordings: list[dict], public: Path, within_ms: int, after_ms: int) -> dict | None:
@@ -302,6 +319,8 @@ def main(argv=None) -> int:
             print("versions: " + (", ".join(f"{n} has {k}" for n, k in sorted(takes.items()) if k > 1) or "one each"))
             print("not heard: " + (", ".join(str(n) for n in range(1, total + 1) if n not in takes) or "none"))
             return 0
+        if args.upload:
+            fetch_index(public / "audio" / "voice")
         made, missing = import_folder(recordings, args.folder, public)
         if args.upload:
             for path in [*made, public / "audio" / "voice" / "takes.json"]:  # the list last: it names them
