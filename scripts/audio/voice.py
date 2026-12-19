@@ -207,6 +207,7 @@ def split(recordings: list[dict], source: Path, out: Path) -> tuple[Counter, lis
                 last_number = None
             else:
                 unknown.append(f"{int(start // 60)}:{int(start % 60):02} {heard[first]}")
+                last_number = None  # a slip too broken to recognise: the take before it is good
             continue
         if said[names[number - 1]] < TAKES[-1][0]:
             kept[number] = []  # said once: a second time is a correction

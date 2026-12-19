@@ -121,6 +121,7 @@ def test_the_quiet_end_of_a_phrase_is_kept(tmp_path):
 @pytest.mark.parametrize("heard, takes", [
     (["Um.", "Dois.", "Um."], {1: 1, 2: 1}),  # said once a Terço: the last time counts
     (["Dois.", "Engano.", "Dois."], {2: 1}),  # a slip is dropped from a repeated prayer
+    (["Dois.", "Qualquer coisa a meio", "Engano."], {2: 1}),  # the slip was not recognised: nothing else goes
 ])
 def test_a_slip_is_not_kept(monkeypatch, tmp_path, heard, takes):
     spoken(tmp_path / "um.wav", silence=2)
