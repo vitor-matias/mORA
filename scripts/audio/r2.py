@@ -59,6 +59,11 @@ def pull(hashes: list[str], public: Path) -> None:
         _s3("sync", _remote(PIECES), str(public / PIECES), "--exclude", "*", *include)
 
 
+def pull_voice(public: Path) -> None:
+    """Fetch the clips recorded in a person's voice (voice.py). Nothing here ever deletes them."""
+    _s3("sync", _remote("audio/voice"), str(public / "audio" / "voice"), "--exclude", "*", "--include", "*.mp3")
+
+
 def push_file(path: Path, public: Path) -> None:
     """Upload one file under public/, replacing whatever has its name. Never called on data/liturgy."""
     _s3("cp", str(path), _remote(path.relative_to(public).as_posix()), "--content-type", CONTENT_TYPES[path.suffix])

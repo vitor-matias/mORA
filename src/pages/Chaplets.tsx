@@ -59,7 +59,7 @@ function ChapletChooser() {
                         to: '/terco',
                         title: 'Santo Terço do Rosário',
                         subtitle: `Hoje: Mistérios ${MYSTERY_LABELS[getMysteryForToday()]}`,
-                        duration: '≈ 20 minutos',
+                        duration: '≈ 25 minutos',
                         shape: '5 dezenas',
                     },
                     ...CHAPLETS.map((chaplet) => ({ ...chaplet, to: `/coroas/${chaplet.id}` })),
