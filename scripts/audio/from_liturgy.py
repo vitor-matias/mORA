@@ -297,7 +297,6 @@ def sections_from_html(html: str, part: str, gloria: str = DOXOLOGY) -> list[tup
             if antiphon and (re.fullmatch(r"Ant\.?", rubric(lines[0])) or (words == antiphon and digits == number_open)):
                 antiphon = ""
             else:
-                out.append((block, text))  # said twice before the psalm, once after
                 antiphon, number_open = words, digits
         if block == "preces":
             # The people's response is printed once, in italics; praying aloud it follows each intercession.

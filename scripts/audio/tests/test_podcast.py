@@ -23,9 +23,9 @@ def tracks(*groups):
             for n, (kind, count) in enumerate(groups, 1) for i in range(1, count + 1)]
 
 
-PSALM = [("antiphon", 2), ("psalm", 2), ("doxology", 2), ("antiphon", 1)]
-LAUDES = tracks(("invitatory", 1), ("antiphon", 2), ("psalm", 2), ("doxology", 1), ("antiphon", 1), ("hymn", 1), *PSALM, *PSALM,
-                ("reading", 1), ("responsory", 1), ("antiphon", 2), ("canticle", 1), ("doxology", 1), ("antiphon", 1), ("preces", 1),
+PSALM = [("antiphon", 1), ("psalm", 2), ("doxology", 2), ("antiphon", 1)]
+LAUDES = tracks(("invitatory", 1), ("antiphon", 1), ("psalm", 2), ("doxology", 1), ("antiphon", 1), ("hymn", 1), *PSALM, *PSALM,
+                ("reading", 1), ("responsory", 1), ("antiphon", 1), ("canticle", 1), ("doxology", 1), ("antiphon", 1), ("preces", 1),
                 ("our_father", 1), ("oremos", 1), ("prayer", 1), ("amen", 1), ("dismissal", 1))
 
 
@@ -38,11 +38,11 @@ def test_chapters_follow_the_parts_of_the_hour():
     assert titles(found) == ["Invitatório", "Hino", "Salmodia", "Leitura breve", "Responsório", "Cântico evangélico",
                              "Preces", "Oração dominical", "Oração conclusiva", "Conclusão"]
     # The canticle starts at its own antiphon.
-    assert LAUDES[dict(found)["Cântico evangélico"]]["section_id"] == "17_antiphon_1"
+    assert LAUDES[dict(found)["Cântico evangélico"]]["section_id"] == "17_antiphon"
 
 
 def test_a_short_reading_recorded_as_psalm_is_still_a_chapter():
-    vespers = tracks(("invocation", 1), ("hymn", 1), *PSALM, ("psalm", 3), ("antiphon", 2), ("canticle", 1), ("antiphon", 1))
+    vespers = tracks(("invocation", 1), ("hymn", 1), *PSALM, ("psalm", 3), ("antiphon", 1), ("canticle", 1), ("antiphon", 1))
     assert titles(master.sections(vespers, "vesperas"))[2:] == ["Salmodia", "Leitura breve", "Cântico evangélico"]
     # In the Office of Readings what comes there is a versicle.
     office = tracks(("hymn", 1), *PSALM, ("psalm", 2), ("reading", 2), ("lesson", 2))
@@ -189,3 +189,18 @@ def test_the_ambience_fills_the_pauses_and_the_note_only_its_span(tmp_path):
                           for a, b in ((0.5, 1.8), (3, 5), (8, 9.5)))
     assert voice - pause == pytest.approx(32, abs=1.5)
     assert voice - note == pytest.approx(19, abs=2)  # the two together
+
+
+def test_openings_are_told_from_closings_once_or_twice():
+    once = tracks(*PSALM, *PSALM)
+    assert [once[i]["section_id"] for i in sorted(master.openings(once))] == ["01_antiphon", "05_antiphon"]
+    # Recordings made before 2026-12-21 say the opening one twice.
+    twice = tracks(("antiphon", 2), *PSALM[1:], ("antiphon", 2), *PSALM[1:])
+    assert [twice[i]["section_id"] for i in sorted(master.openings(twice))] == ["01_antiphon_1", "05_antiphon_1"]
+    # The same words closing one psalm and opening the next make one group.
+    same = tracks(("antiphon", 1), ("psalm", 1), ("antiphon", 2), ("psalm", 1), ("antiphon", 1))
+    assert [same[i]["section_id"] for i in sorted(master.openings(same))] == ["01_antiphon", "03_antiphon_2"]
+    # A closing one missing from the feed does not turn the rest round.
+    missing = tracks(("antiphon", 1), ("psalm", 1), ("antiphon", 1), ("psalm", 1), ("antiphon", 1))
+    missing[0]["hash"] = "b" * 16
+    assert [missing[i]["section_id"] for i in sorted(master.openings(missing))] == ["01_antiphon", "03_antiphon"]

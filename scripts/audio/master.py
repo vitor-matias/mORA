@@ -91,21 +91,42 @@ def fetch_hour(day: str, hour: str, base: str, public: Path) -> dict:
     return manifest
 
 
-def sections(tracks: list[dict], hour: str) -> list[tuple[str, int]]:
-    """(title, index of its first track) of each part of the Hour, told from the types the manifest has."""
-    groups = [(kind, [i for i, _ in run]) for (_, kind), run in itertools.groupby(
+def grouped(tracks: list[dict]) -> list[tuple[str, list[int]]]:
+    """(type, indexes of its tracks) of each numbered group of a manifest."""
+    return [(kind, [i for i, _ in run]) for (_, kind), run in itertools.groupby(
         enumerate(tracks), key=lambda item: (item[1]["section_id"].split("_")[0], item[1]["type"]))]
 
-    def opens(n: int) -> bool:
-        return groups[n][0] == "antiphon" and len(groups[n][1]) > 1  # said twice before, once after
 
+def openings(tracks: list[dict]) -> set[int]:
+    """The tracks at which an antiphon opens a psalm: antiphons open and close in turn."""
+    out: set[int] = set()
+    said = [indexes for kind, indexes in grouped(tracks) if kind == "antiphon"]
+    opened = None  # the words of the antiphon still to be closed
+    for n, indexes in enumerate(said):
+        words = tracks[indexes[0]]["hash"]
+        # The feed can leave a closing one out: then other words come, which the next antiphon repeats.
+        unclosed = opened and words != opened and n + 1 < len(said) and tracks[said[n + 1][0]]["hash"] == words
+        if not opened or unclosed:
+            out.add(indexes[0])  # older recordings say it twice here, in one group
+            opened = words
+        elif len(indexes) > 1:
+            out.add(indexes[1])  # the same words close one psalm and open the next
+        else:
+            opened = None
+    return out
+
+
+def sections(tracks: list[dict], hour: str) -> list[tuple[str, int]]:
+    """(title, index of its first track) of each part of the Hour, told from the types the manifest has."""
+    groups, opens = grouped(tracks), openings(tracks)
     out: list[tuple[str, int]] = []
     for n, (kind, indexes) in enumerate(groups):
         before = groups[n - 1] if n else ("", [])
         if kind == "antiphon":
             # An opening antiphon goes with what it opens, and a closing one stays where it is.
-            kind = groups[n + 1][0] if opens(n) and n + 1 < len(groups) else ""
-        elif kind == "psalm" and hour != "leitura" and before[0] == "antiphon" and not opens(n - 1):
+            indexes = [i for i in indexes if i in opens]
+            kind = groups[n + 1][0] if indexes and n + 1 < len(groups) else ""
+        elif kind == "psalm" and hour != "leitura" and before[0] == "antiphon" and not opens.intersection(before[1]):
             # The feed often prints "Leitura breve" without a heading, so it is recorded as more psalm:
             # it is what follows a closing antiphon with no antiphon of its own.
             kind = "reading"
@@ -131,9 +152,9 @@ def paced(tracks: list[dict], parts: list[tuple[str, int]], gaps: dict, bells: l
         if gap is not None:
             tracks[i]["pause_after_ms"] = round(gap * 1000)
 
+    opens = openings(tracks)
     group = [track["section_id"].split("_")[0] for track in tracks]
     for i in range(1, len(tracks)):
-        twice = i + 1 < len(tracks) and group[i] == group[i + 1]
         if i in starts:
             set_pause(i - 1, gaps.get("between_sections"))
             around = [gaps.get("before_readings") if starts[i] in READINGS else None,
@@ -142,9 +163,7 @@ def paced(tracks: list[dict], parts: list[tuple[str, int]], gaps: dict, bells: l
             part = starts[i]
             if starts[i] in bells:
                 tracks[i - 1]["pause_after_ms"] += round(ahead * 1000)
-        elif (group[i] != group[i - 1] and tracks[i - 1]["type"] in ("antiphon", "doxology")
-              and (tracks[i]["type"] == "antiphon" and twice
-                   or tracks[i]["type"] == "psalm" and tracks[i - 1]["type"] == "doxology")):
+        elif i in opens or (group[i] != group[i - 1] and tracks[i]["type"] == "psalm" and tracks[i - 1]["type"] == "doxology"):
             set_pause(i - 1, gaps.get("between_psalms"))
     tracks[-1]["pause_after_ms"] = 0  # what follows the last word is the outro's business
     return tracks
