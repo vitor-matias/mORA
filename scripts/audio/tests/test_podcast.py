@@ -221,7 +221,7 @@ def test_publishing_without_a_cover_and_past_a_failed_hour(tmp_path, monkeypatch
     monkeypatch.setattr(publish, "fetch", lambda _: {"memories": [{"parts": [{"title": "Sexta", "verses": []}]}]})
     monkeypatch.setattr(publish, "episode", episode)
     monkeypatch.setattr(publish, "current_feed", lambda *_: publish.feed([entry("2026-12-13"), entry("2026-12-14")], config))
-    monkeypatch.setattr(r2, "names", lambda _: {"2026-12-14-laudes.mp3"})
+    monkeypatch.setattr(r2, "names", lambda _: {"2026-12-14-laudes.mp3", "2026-12-14-laudes.json", "2026-12-13-laudes.mp3"})
     monkeypatch.setattr(r2, "push_file", lambda path, *_: sent.append(path.name))
     config = {**master.load_config(), "folder": tmp_path}  # so there is no cover
     failures = publish.run(["2026-12-15"], ["laudes", "sexta"], config, tmp_path, upload=True)
@@ -229,3 +229,10 @@ def test_publishing_without_a_cover_and_past_a_failed_hour(tmp_path, monkeypatch
     assert sent == ["2026-12-15-sexta.mp3", "2026-12-15-sexta.json", "feed.xml"]
     kept = publish.published_items((tmp_path / "audio/podcast/feed.xml").read_bytes())
     assert [i.findtext("guid") for i in kept] == ["oremus:2026-12-15:sexta", "oremus:2026-12-14:laudes"]
+
+    # Deleted episodes leave the feed even on a day when nothing new is made.
+    sent.clear()
+    assert len(publish.run(["2026-12-15"], ["laudes"], config, tmp_path, upload=True)) == 1
+    assert sent == ["feed.xml"]
+    kept = publish.published_items((tmp_path / "audio/podcast/feed.xml").read_bytes())
+    assert [i.findtext("guid") for i in kept] == ["oremus:2026-12-14:laudes"]

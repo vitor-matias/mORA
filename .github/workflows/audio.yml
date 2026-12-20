@@ -105,6 +105,10 @@ jobs:
           DAYS: ${{ inputs.days || '1' }}
           HOURS: ${{ vars.PODCAST_HOURS }}
         run: |
+          if ! ffmpeg -hide_banner -h filter=afir | grep irnorm > /dev/null; then
+            echo "::error::The podcast needs ffmpeg 7 or later."
+            exit 1
+          fi
           pip install -r scripts/audio/requirements.txt
           read -ra hours <<< "$HOURS"
           command=(python scripts/audio/publish.py --upload --days "$DAYS" --hours "${hours[@]}")

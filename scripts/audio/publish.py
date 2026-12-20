@@ -151,6 +151,12 @@ def published_items(text: bytes | None) -> list[ET.Element]:
     return ET.fromstring(text).findall("channel/item") if text else []
 
 
+def files(item: ET.Element) -> set[str]:
+    """The names of an episode's audio and chapters."""
+    audio = item.find("enclosure").get("url").rsplit("/", 1)[1]
+    return {audio, audio.removesuffix(".mp3") + ".json"}
+
+
 def feed(items: list[ET.Element], config: dict) -> bytes:
     """The whole feed: the newest first, each Hour once (the last given wins), as far back as keep_days."""
     show, folder = config["show"], f"{config['audio_base'].rstrip('/')}/audio/podcast"
@@ -224,11 +230,12 @@ def run(days: list[str], hours: list[str], config: dict, public: Path, upload: b
                 print(f"{day} {hour}: {audio}", flush=True)
             except ERRORS as error:
                 failures.append(f"{day} {hour}: {error}")
-    if made:
-        if upload:
-            # The clean-up of a full bucket deletes old episodes; the feed must not go on naming them.
-            there = r2.names("audio/podcast")
-            items = [item for item in items if item.find("enclosure").get("url").rsplit("/", 1)[1] in there]
+    listed = len(items)
+    if upload:
+        # The clean-up of a full bucket deletes old episodes; the feed must not go on naming them.
+        there = r2.names("audio/podcast")
+        items = [item for item in items if there.issuperset(files(item))]
+    if made or len(items) < listed:
         (folder / "feed.xml").write_bytes(feed(items + made, config))
         cover = asset(config, "show", "cover")
         if cover:
