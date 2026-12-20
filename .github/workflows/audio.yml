@@ -94,7 +94,8 @@ jobs:
 
       # Off until PODCAST_HOURS is set: podcast apps copy what is published, and it cannot be called back.
       - name: Publish the podcast
-        if: vars.PODCAST_HOURS != '' && inputs.rosary == ''
+        # Also when an Hour or the clean-up failed above: the others were recorded, and are published.
+        if: ${{ !cancelled() && vars.PODCAST_HOURS != '' && inputs.rosary == '' }}
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}

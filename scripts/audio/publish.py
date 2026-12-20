@@ -54,7 +54,9 @@ def citations(liturgy: dict, hour: str) -> list[str]:
     parts = {p["title"]: p for p in liturgy["memories"][0]["parts"]}
     out: list[str] = []
     for titles in HOURS[hour]:
-        title = next(t for t in titles if t in parts)
+        title = next((t for t in titles if t in parts), None)
+        if title is None:
+            raise ValueError(f'the feed has no "{titles[0]}"')
         html = "".join(v["text"] for v in sorted(parts[title]["verses"], key=lambda v: v["order"] or 0))
         skipping = first_reading = False
         for tag, lines in parse(html):
@@ -223,13 +225,17 @@ def run(days: list[str], hours: list[str], config: dict, public: Path, upload: b
             except ERRORS as error:
                 failures.append(f"{day} {hour}: {error}")
     if made:
+        if upload:
+            # The clean-up of a full bucket deletes old episodes; the feed must not go on naming them.
+            there = r2.names("audio/podcast")
+            items = [item for item in items if item.find("enclosure").get("url").rsplit("/", 1)[1] in there]
         (folder / "feed.xml").write_bytes(feed(items + made, config))
         cover = asset(config, "show", "cover")
         if cover:
             (folder / f"cover{cover.suffix}").write_bytes(cover.read_bytes())
         if upload:
             # Last: it must not name what is not there yet.
-            for path in [folder / f"cover{cover.suffix}"] * bool(cover) + [folder / "feed.xml"]:
+            for path in ([folder / f"cover{cover.suffix}"] if cover else []) + [folder / "feed.xml"]:
                 r2.push_file(path, public)
     return failures
 

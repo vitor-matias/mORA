@@ -1,4 +1,4 @@
 # The recordings are stdlib only (Python 3.11+) and need ffmpeg with libopus and libmp3lame on PATH.
 pytest
-# The podcast (master.py, publish.py) reads config.yaml; ffmpeg 6.1 or later.
+# The podcast (master.py, publish.py) reads config.yaml; ffmpeg 7 or later (afir's irnorm).
 pyyaml

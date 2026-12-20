@@ -204,3 +204,28 @@ def test_openings_are_told_from_closings_once_or_twice():
     missing = tracks(("antiphon", 1), ("psalm", 1), ("antiphon", 1), ("psalm", 1), ("antiphon", 1))
     missing[0]["hash"] = "b" * 16
     assert [missing[i]["section_id"] for i in sorted(master.openings(missing))] == ["01_antiphon", "03_antiphon"]
+
+
+def test_publishing_without_a_cover_and_past_a_failed_hour(tmp_path, monkeypatch):
+    """The feed goes up last, without what the clean-up deleted or the Hour the source left out."""
+    def entry(day, hour="laudes"):
+        found = item(day, hour)
+        ET.SubElement(found, "enclosure", url=f"https://audio.example/audio/podcast/{day}-{hour}.mp3")
+        return found
+
+    def episode(liturgy, day, hour, config, public):
+        publish.citations(liturgy, hour)
+        return entry(day, hour)
+
+    sent = []
+    monkeypatch.setattr(publish, "fetch", lambda _: {"memories": [{"parts": [{"title": "Sexta", "verses": []}]}]})
+    monkeypatch.setattr(publish, "episode", episode)
+    monkeypatch.setattr(publish, "current_feed", lambda *_: publish.feed([entry("2026-12-13"), entry("2026-12-14")], config))
+    monkeypatch.setattr(r2, "names", lambda _: {"2026-12-14-laudes.mp3"})
+    monkeypatch.setattr(r2, "push_file", lambda path, *_: sent.append(path.name))
+    config = {**master.load_config(), "folder": tmp_path}  # so there is no cover
+    failures = publish.run(["2026-12-15"], ["laudes", "sexta"], config, tmp_path, upload=True)
+    assert len(failures) == 1 and "Invitatório" in failures[0]
+    assert sent == ["2026-12-15-sexta.mp3", "2026-12-15-sexta.json", "feed.xml"]
+    kept = publish.published_items((tmp_path / "audio/podcast/feed.xml").read_bytes())
+    assert [i.findtext("guid") for i in kept] == ["oremus:2026-12-15:sexta", "oremus:2026-12-14:laudes"]

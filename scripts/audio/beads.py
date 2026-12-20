@@ -6,6 +6,7 @@
 The texts are beads.json, written from the app's own (src/lib/spokenBeads.ts) and checked against them by its test.
 Writes public/audio/beads/<id>-<hash of the audio>.mp3, and <id>.json naming it with the time of each bead. Audio that already exists is not requested again.
 With R2_BUCKET set (see r2.py), it is fetched from and saved to the bucket.
+The Terço is made from your own recordings once there are any (voice.py).
 """
 
 import argparse
@@ -16,8 +17,9 @@ import sys
 from pathlib import Path
 
 import r2
+import voice
 from daily import ERRORS, synthesize
-from from_liturgy import number, write_json
+from from_liturgy import STANZA_PAUSE_MS, number, write_json
 from generate_audio import REPO_ROOT
 from join import join
 from synthesizer import render
@@ -53,13 +55,24 @@ def cues(manifest: dict, starts: list[float], fingerprint: str) -> dict:
 
 def record(recording: dict, root: Path = REPO_ROOT) -> None:
     name, public = recording["id"], root / "public"
-    data = sections(recording)
-    # Saved before synthesizing: it keeps r2.prune from taking the pieces of a run that failed half-way for orphans.
     listing = public / "manifests" / f"beads-{name}.json"
-    write_json(listing, synthesize(data, render, root, dry_run=True)[0])
-    if r2.enabled():
-        r2.push_file(listing, public)
-    manifest, synthesized = synthesize(data, render, root)
+    mine = None
+    if name.startswith("terco-"):
+        if r2.enabled():
+            r2.pull_voice(public)
+        mine = voice.manifest(recording, recordings(), public, STANZA_PAUSE_MS, BEAD_PAUSE_MS)
+    if mine:
+        manifest, synthesized = mine, 0
+        write_json(listing, manifest)
+        if r2.enabled():
+            r2.push_file(listing, public)
+    else:
+        data = sections(recording)
+        # Saved before synthesizing: it keeps r2.prune from taking the pieces of a run that failed half-way for orphans.
+        write_json(listing, synthesize(data, render, root, dry_run=True)[0])
+        if r2.enabled():
+            r2.push_file(listing, public)
+        manifest, synthesized = synthesize(data, render, root)
     folder = public / "audio" / "beads"
     joined = folder / f"{name}.mp3"
     starts = join(manifest, joined, public, timed=True)

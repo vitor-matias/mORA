@@ -29,14 +29,14 @@ export const MYSTERY_LABELS: Record<MysteryDay, string> = {
 
 export const prayers = {
     sinalDaCruz: "Pelo sinal da Santa Cruz, livrai-nos, Deus, nosso Senhor, dos nossos inimigos. Em nome do Pai e do Filho e do Espírito Santo. Amen.",
-    invocacao: "Em nome do Pai, do Filho e do Espírito Santo. Ó Deus, vinde em nosso auxílio. Senhor, socorrei-nos e salvai-nos.",
+    invocacao: "Em nome do Pai, do Filho e do Espírito Santo.\n\nÓ Deus, vinde em nosso auxílio. Senhor, socorrei-nos e salvai-nos.",
     credo: "Creio em Deus Pai Todo-Poderoso, criador do céu e da terra. E em Jesus Cristo, seu único Filho, nosso Senhor, que foi concebido pelo poder do Espírito Santo; nasceu da Virgem Maria; padeceu sob Pôncio Pilatos, foi crucificado, morto e sepultado. Desceu à mansão dos mortos; ressuscitou ao terceiro dia, subiu aos céus; está sentado à direita de Deus Pai Todo-Poderoso, donde há de vir a julgar os vivos e os mortos. Creio no Espírito Santo; na Santa Igreja Católica; na comunhão dos santos; na remissão dos pecados; na ressurreição da carne; na vida eterna. Amen.",
     paiNosso: "Pai nosso, que estais nos céus, santificado seja o vosso nome, venha a nós o vosso reino, seja feita a vossa vontade assim na terra como no céu. O pão nosso de cada dia nos dai hoje, perdoai-nos as nossas ofensas assim como nós perdoamos a quem nos tem ofendido, e não nos deixeis cair em tentação, mas livrai-nos do mal. Amen.",
     aveMaria: "Avé Maria, cheia de graça, o Senhor é convosco, bendita sois vós entre as mulheres e bendito é o fruto do vosso ventre, Jesus. Santa Maria, Mãe de Deus, rogai por nós pecadores, agora e na hora da nossa morte. Amen.",
     gloria: "Glória ao Pai, e ao Filho e ao Espírito Santo. Como era no princípio, agora e sempre. Amen.",
-    jaculatoria1: "Ó meu Jesus, perdoai-nos e livrai-nos do fogo do inferno; levai as alminhas todas para o Céu, principalmente as que mais precisarem.",
+    jaculatoria1: "Ó meu Jesus, perdoai-nos e livrai-nos do fogo do inferno; levai as almas todas para o Céu, principalmente as que mais precisarem.",
     jaculatoria2: "Ó Maria concebida sem pecado, rogai por nós que recorremos a Vós.",
-    salveRainha: "Salvé, Rainha, Mãe de misericórdia, vida, doçura e esperança nossa, salvé! A vós bradamos, os degredados filhos de Eva; a vós suspiramos, gemendo e chorando neste vale de lágrimas. Eia, pois, advogada nossa, esses vossos olhos misericordiosos a nós volvei; e depois deste desterro nos mostrai Jesus, bendito fruto do vosso ventre, ó clemente, ó piedosa, ó doce sempre Virgem Maria. Rogai por nós, santa Mãe de Deus. Para que sejamos dignos das promessas de Cristo. Amen.",
+    salveRainha: "Salvé, Rainha, Mãe de misericórdia, vida, doçura e esperança nossa, salvé! A vós bradamos, os degredados filhos de Eva; a vós suspiramos, gemendo e chorando neste vale de lágrimas. Eia, pois, advogada nossa, esses vossos olhos misericordiosos a nós volvei; e depois deste desterro mostrai-nos Jesus, bendito fruto do vosso ventre, ó clemente, ó piedosa, ó doce sempre Virgem Maria. Rogai por nós, santa Mãe de Deus. Para que sejamos dignos das promessas de Cristo. Amen.",
 };
 
 export const mysteries: Record<MysteryDay, RosaryMystery[]> = {
@@ -59,7 +59,7 @@ export const mysteries: Record<MysteryDay, RosaryMystery[]> = {
         { id: 'd2', mysteryNum: 2, type: 'dolorosos', title: 'Flagelação atado à coluna', fruit: 'Mortificação', description: '«Soltou-lhes então Barrabás; e, depois de mandar açoitar Jesus, entregou-o para ser crucificado» (Mt 27, 26)' },
         { id: 'd3', mysteryNum: 3, type: 'dolorosos', title: 'Coroação de Espinhos', fruit: 'Coragem moral', description: '«Entrançaram uma coroa de espinhos, colocaram-lha na cabeça e puseram-lhe na mão direita uma cana. Dobrando os joelhos diante dele, diziam com escárnio: "Salve, rei dos judeus!"» (Mt 27, 29)' },
         { id: 'd4', mysteryNum: 4, type: 'dolorosos', title: 'Jesus carrega a Cruz', fruit: 'Paciência nas tribulações', description: '«Passava por ali um homem de Cirene, chamado Simão [...] e obrigaram-no a levar-lhe a cruz. Conduziram Jesus ao lugar chamado Gólgota» (Mc 15, 21-22)' },
-        { id: 'd5', mysteryNum: 5, type: 'dolorosos', title: 'Crucificação e morte de Jesus', fruit: 'Salvação das almas', description: '«Jesus deu então um grande brado e disse: "Pai, nas tuas mãos entrego o meu espírito". E, dito isto, expirou» (Lc 23, 46)' },
+        { id: 'd5', mysteryNum: 5, type: 'dolorosos', title: 'Crucifixão e morte de Jesus', fruit: 'Salvação das almas', description: '«Jesus deu então um grande brado e disse: "Pai, nas tuas mãos entrego o meu espírito". E, dito isto, expirou» (Lc 23, 46)' },
     ],
     gloriosos: [
         { id: 'gl1', mysteryNum: 1, type: 'gloriosos', title: 'Ressurreição de Jesus', fruit: 'Fé', description: '«Estando elas amedrontadas, com o rosto voltado para o chão, disseram-lhes eles: "Porque procurais entre os mortos aquele que está vivo? Não está aqui; ressuscitou"» (Lc 24, 5-6)' },
