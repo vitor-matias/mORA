@@ -1,0 +1,3 @@
+# Recordings made on this machine (git ignores them) must never go out with a deploy: the app reads
+# audio from VITE_AUDIO_BASE_URL.
+audio/
