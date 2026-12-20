@@ -37,6 +37,13 @@ bell:
   level_db: -10            # next to the voice
   ahead: 2                 # seconds from the stroke to the voice; it rings on underneath
 
+ambience:                  # the hush of the room, so that a pause is not dead silence
+  sound: assets/ambience.flac
+  level_db: -32            # next to the voice
+antiphon_note:             # an organ note held under the antiphons
+  sound: assets/note.flac
+  level_db: -20
+
 master:
   loudness: -16            # LUFS
   true_peak: -1.5          # dBTP
