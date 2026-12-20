@@ -100,12 +100,15 @@ def grouped(tracks: list[dict]) -> list[tuple[str, list[int]]]:
 def openings(tracks: list[dict]) -> set[int]:
     """The tracks at which an antiphon opens a psalm: antiphons open and close in turn."""
     out: set[int] = set()
-    said = [indexes for kind, indexes in grouped(tracks) if kind == "antiphon"]
+    groups = grouped(tracks)
+    said = [(indexes, groups[g + 1][0] if g + 1 < len(groups) else "")
+            for g, (kind, indexes) in enumerate(groups) if kind == "antiphon"]
     opened = None  # the words of the antiphon still to be closed
-    for n, indexes in enumerate(said):
+    for n, (indexes, following) in enumerate(said):
         words = tracks[indexes[0]]["hash"]
-        # The feed can leave a closing one out: then other words come, which the next antiphon repeats.
-        unclosed = opened and words != opened and n + 1 < len(said) and tracks[said[n + 1][0]]["hash"] == words
+        # The feed can leave a closing one out: then a psalm comes next, and its antiphon is said again after it.
+        unclosed = (opened and following in ("psalm", "canticle") and (words != opened or len(indexes) == 1)
+                    and n + 1 < len(said) and tracks[said[n + 1][0][0]]["hash"] == words)
         if not opened or unclosed:
             out.add(indexes[0])  # older recordings say it twice here, in one group
             opened = words

@@ -43,6 +43,8 @@ def test_chapters_follow_the_parts_of_the_hour():
 
 def test_a_short_reading_recorded_as_psalm_is_still_a_chapter():
     vespers = tracks(("invocation", 1), ("hymn", 1), *PSALM, ("psalm", 3), ("antiphon", 1), ("canticle", 1), ("antiphon", 1))
+    for track in vespers[-4:]:
+        track["hash"] = "b" * 16  # the canticle has an antiphon of its own
     assert titles(master.sections(vespers, "vesperas"))[2:] == ["Salmodia", "Leitura breve", "Cântico evangélico"]
     # In the Office of Readings what comes there is a versicle.
     office = tracks(("hymn", 1), *PSALM, ("psalm", 2), ("reading", 2), ("lesson", 2))
@@ -203,6 +205,8 @@ def test_openings_are_told_from_closings_once_or_twice():
     # A closing one missing from the feed does not turn the rest round.
     missing = tracks(("antiphon", 1), ("psalm", 1), ("antiphon", 1), ("psalm", 1), ("antiphon", 1))
     missing[0]["hash"] = "b" * 16
+    assert [missing[i]["section_id"] for i in sorted(master.openings(missing))] == ["01_antiphon", "03_antiphon"]
+    missing[0]["hash"] = missing[2]["hash"]  # not even when the next psalm has the same antiphon
     assert [missing[i]["section_id"] for i in sorted(master.openings(missing))] == ["01_antiphon", "03_antiphon"]
 
 
