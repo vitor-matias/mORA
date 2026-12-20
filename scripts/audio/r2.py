@@ -18,9 +18,10 @@ PIECES = "audio/pt-pt"
 ORPHAN_DAYS = 7
 # R2 is free up to 10 GB. Nothing is deleted for its age: past this size the oldest days go.
 SIZE_LIMIT = 9 * 10**9
-DATED = re.compile(r"(?:audio/hours|manifests)/(\d{4}-\d{2}-\d{2})-[a-z]+(?:-[a-z]+)*\.(?:mp3|json)")
+DATED = re.compile(r"(?:audio/hours|audio/podcast|manifests)/(\d{4}-\d{2}-\d{2})-[a-z]+(?:-[a-z]+)*(?:-[0-9a-f]{8})?\.(?:mp3|json)")
 PIECE = re.compile(r"audio/pt-pt/([0-9a-f]{16})\.(?:opus|mp3)")  # .opus: pieces made before fish MP3s were kept as sent
-CONTENT_TYPES = {".opus": "audio/ogg", ".mp3": "audio/mpeg", ".json": "application/json"}
+CONTENT_TYPES = {".opus": "audio/ogg", ".mp3": "audio/mpeg", ".json": "application/json",
+                 ".jpg": "image/jpeg", ".png": "image/png", ".xml": "application/rss+xml"}
 
 
 def enabled() -> bool:
@@ -59,9 +60,9 @@ def pull(hashes: list[str], public: Path) -> None:
         _s3("sync", _remote(PIECES), str(public / PIECES), "--exclude", "*", *include)
 
 
-def push_file(path: Path, public: Path) -> None:
+def push_file(path: Path, public: Path, content_type: str | None = None) -> None:
     """Upload one file under public/, replacing whatever has its name. Never called on data/liturgy."""
-    _s3("cp", str(path), _remote(path.relative_to(public).as_posix()), "--content-type", CONTENT_TYPES[path.suffix])
+    _s3("cp", str(path), _remote(path.relative_to(public).as_posix()), "--content-type", content_type or CONTENT_TYPES[path.suffix])
 
 
 def push_pieces(public: Path) -> None:
