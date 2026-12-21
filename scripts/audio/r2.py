@@ -66,9 +66,14 @@ def pull_voice(public: Path) -> None:
     _s3("sync", _remote("audio/voice"), str(public / "audio" / "voice"), "--exclude", "*", "--include", "*.mp3", "--include", "takes.json")
 
 
-def push_file(path: Path, public: Path, content_type: str | None = None) -> None:
+# An Hour keeps its name when it is recorded again, so caches may keep it only briefly: Cloudflare's own default is 4 hours.
+RERECORDED = "public, max-age=300"
+
+
+def push_file(path: Path, public: Path, content_type: str | None = None, cache: str | None = None) -> None:
     """Upload one file under public/, replacing whatever has its name. Never called on data/liturgy."""
-    _s3("cp", str(path), _remote(path.relative_to(public).as_posix()), "--content-type", content_type or CONTENT_TYPES[path.suffix])
+    _s3("cp", str(path), _remote(path.relative_to(public).as_posix()), "--content-type", content_type or CONTENT_TYPES[path.suffix],
+        *(["--cache-control", cache] if cache else []))
 
 
 def push_pieces(public: Path) -> None:
@@ -82,8 +87,8 @@ def push_pieces(public: Path) -> None:
 
 def push_hour(public: Path, name: str) -> None:
     """The joined recording and then the manifest of one finished Hour, even if their size is unchanged."""
-    push_file(public / "audio" / "hours" / f"{name}.mp3", public)
-    push_file(public / "manifests" / f"{name}.json", public)
+    push_file(public / "audio" / "hours" / f"{name}.mp3", public, cache=RERECORDED)
+    push_file(public / "manifests" / f"{name}.json", public, cache=RERECORDED)
 
 
 def names(folder: str) -> set[str]:

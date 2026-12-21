@@ -271,6 +271,8 @@ def test_each_piece_is_saved_at_once_and_only_the_finished_hour_after(bucket, mo
     assert daily.run("2026-12-05", ["laudes"], dry_run=False, root=tmp_path) == []
     assert [d for verb, d, _ in sent[-2:]] == [
         "s3://audio/audio/hours/2026-12-05-laudes.mp3", "s3://audio/manifests/2026-12-05-laudes.json"]
+    # Recorded again under the same name, so cached briefly; a piece is named for its content and may stay cached.
+    assert all(("--cache-control" in options) == ("/hours/" in d or "/manifests/" in d) for _, d, options in sent if d.startswith("s3://"))
     uploads = [(verb, d, options) for verb, d, options in sent if d.startswith("s3://")]  # the rest are pulls
     assert all(("--size-only" in options) == (verb == "sync") for verb, _, options in uploads)
     assert all(d == "s3://audio/audio/pt-pt" for verb, d, _ in uploads if verb == "sync")
