@@ -261,3 +261,9 @@ def test_each_hour_has_its_bell_and_only_laudes_and_vesperas_the_organ():
     assert master.for_hour(config, "2027-03-26", "laudes")["bell"]["sound"] is None  # Good Friday
     dead = master.for_hour(config, "2026-11-02", "laudes")
     assert dead["bell"]["sound"].endswith("bell-toll.mp3") and dead["bell"]["once"] and dead["outro"] == {}
+
+
+def test_each_hour_is_published_at_its_time(tmp_path):
+    config = master.load_config()
+    assert {name: config["show"]["times"][name] for name in ("laudes", "completas")} == {"laudes": "06:00", "completas": "21:00"}
+    assert set(config["show"]["times"]) == set(publish.NAMES)
