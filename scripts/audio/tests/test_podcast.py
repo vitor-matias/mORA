@@ -134,7 +134,7 @@ def test_an_hour_becomes_an_episode(tmp_path, monkeypatch, capsys, with_sounds):
         for name in ("ambience", "note"):
             sound(tmp_path / f"assets/{name}.flac", "sine=f=150:d=2")
         sound(tmp_path / "assets/cover.jpg", "color=c=red:s=1400x1400", "-frames:v", "1")
-    day = {"masses": [{"date": "2026-12-15", "title": "Terça-feira"}],
+    day = {"masses": [{"date": "2026-12-15", "title": "Terça-feira (15 de dezembro)"}],
            "memories": [{"parts": [{"title": t, "verses": []} for t in ("Invitatório", "Laudes")]}]}
     monkeypatch.setattr(publish, "fetch", lambda _: day)
     monkeypatch.setattr(master, "season", lambda *_: None)  # 15 December is in Advent, which would leave the organ out
@@ -147,6 +147,8 @@ def test_an_hour_becomes_an_episode(tmp_path, monkeypatch, capsys, with_sounds):
 
     items = publish.published_items((public / "audio/podcast/feed.xml").read_bytes())
     assert [i.findtext("guid") for i in items] == ["oremus:2026-12-15:laudes", "oremus:2026-12-14:laudes"]
+    lines = items[0].findtext("description").split("\n")
+    assert lines[1] == "Terça-feira" and lines[-1].endswith("https://oremus.pt/liturgia-horas?hora=laudes")
     channel = ET.fromstring((public / "audio/podcast/feed.xml").read_bytes()).find("channel")
     assert channel.findtext(f"{{{publish.ITUNES}}}owner/{{{publish.ITUNES}}}email") == config["show"]["email"]
     enclosure = items[0].find("enclosure")
@@ -282,7 +284,7 @@ def test_each_hour_is_published_at_its_time():
     assert [publish.format_datetime(publish.published_at(d, h, show)) for d, h in [
         ("2026-12-15", "completas"), ("2026-07-15", "completas"), ("2026-12-15", "leitura"), ("2026-12-15", "laudes")]] == [
         "Tue, 15 Dec 2026 21:00:06 +0000", "Wed, 15 Jul 2026 21:00:06 +0100",
-        "Tue, 15 Dec 2026 06:00:00 +0000", "Tue, 15 Dec 2026 06:00:01 +0000"]  # Laudes listed above Leitura
+        "Tue, 15 Dec 2026 06:01:00 +0000", "Tue, 15 Dec 2026 06:00:01 +0000"]  # Laudes published before Leitura
     # An episode published at midnight before the times changed is dated again.
     old = publish.published_items(publish.feed([item("2026-12-15", "completas")], config))[0]
     assert old.findtext("pubDate") == "Tue, 15 Dec 2026 21:00:06 +0000"

@@ -59,7 +59,12 @@ show:
   title: Oremus – Liturgia das Horas
   author: Oremus
   email: vitor@xorbitor.com  # public, in the feed
-  description: A Liturgia das Horas rezada em português, todos os dias.
+  description: >-
+    A Liturgia das Horas, a oração da Igreja ao longo do dia, rezada em português de Portugal. Todos os dias, cada
+    Hora sai à sua hora: Laudes e Ofício de Leitura às 6h, Tércia às 9h, Sexta ao meio-dia, Noa às 15h, Vésperas às
+    18h e Completas às 21h. Salmos, leituras e orações do dia, com tempo para rezar e não só ouvir.
+
+    Para rezar com o texto, a Missa do dia e o Terço, abra a aplicação Oremus: https://oremus.pt
   link: https://oremus.pt
   language: pt-PT
   category: [Religion & Spirituality, Christianity]
@@ -69,4 +74,4 @@ show:
   # The whole feed is still public at audio/podcast/feed.xml in the bucket (publish.py reads it from there), and
   # shows each Hour once it is uploaded: subscribe to the address above, never that one.
   # When each Hour is published, in Lisbon. Quoted: YAML would read 07:00 as a number.
-  times: {leitura: "06:00", laudes: "06:00", tercia: "09:00", sexta: "12:00", noa: "15:00", vesperas: "18:00", completas: "21:00"}
+  times: {laudes: "06:00", leitura: "06:01", tercia: "09:00", sexta: "12:00", noa: "15:00", vesperas: "18:00", completas: "21:00"}

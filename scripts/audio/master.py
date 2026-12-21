@@ -40,13 +40,6 @@ TITLES = {
 READINGS = ("Leitura breve", "Primeira leitura", "Segunda leitura")
 # How long the room rings after the last word when no music closes the Hour.
 TAIL = 2.5
-# The line the episode's notes give for each season that changes the sounds.
-SEASON_NOTES = {
-    "advent": "No Advento, o órgão cala-se.",
-    "lent": "Na Quaresma, o órgão cala-se.",
-    "triduum": "No Tríduo Pascal, calam-se o órgão e os sinos.",
-    "dead": "Na Comemoração de todos os fiéis defuntos, sem órgão, e um só toque de sino, grave.",
-}
 EVENING = ("vesperas", "completas")
 
 
