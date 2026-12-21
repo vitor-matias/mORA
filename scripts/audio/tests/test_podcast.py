@@ -134,7 +134,7 @@ def test_an_hour_becomes_an_episode(tmp_path, monkeypatch, capsys, with_sounds):
         for name in ("ambience", "note"):
             sound(tmp_path / f"assets/{name}.flac", "sine=f=150:d=2")
         sound(tmp_path / "assets/cover.jpg", "color=c=red:s=1400x1400", "-frames:v", "1")
-    day = {"masses": [{"date": "2026-12-15", "title": "Terça-feira"}],
+    day = {"masses": [{"date": "2026-12-15", "title": "Terça-feira (15 de dezembro)"}],
            "memories": [{"parts": [{"title": t, "verses": []} for t in ("Invitatório", "Laudes")]}]}
     monkeypatch.setattr(publish, "fetch", lambda _: day)
     monkeypatch.setattr(master, "season", lambda *_: None)  # 15 December is in Advent, which would leave the organ out
@@ -147,6 +147,8 @@ def test_an_hour_becomes_an_episode(tmp_path, monkeypatch, capsys, with_sounds):
 
     items = publish.published_items((public / "audio/podcast/feed.xml").read_bytes())
     assert [i.findtext("guid") for i in items] == ["oremus:2026-12-15:laudes", "oremus:2026-12-14:laudes"]
+    lines = items[0].findtext("description").split("\n")
+    assert lines[1] == "Terça-feira" and lines[-1].endswith("https://oremus.pt/liturgia-horas?hora=laudes")
     channel = ET.fromstring((public / "audio/podcast/feed.xml").read_bytes()).find("channel")
     assert channel.findtext(f"{{{publish.ITUNES}}}owner/{{{publish.ITUNES}}}email") == config["show"]["email"]
     enclosure = items[0].find("enclosure")
