@@ -240,3 +240,9 @@ def test_publishing_without_a_cover_and_past_a_failed_hour(tmp_path, monkeypatch
     assert sent == ["feed.xml"]
     kept = publish.published_items((tmp_path / "audio/podcast/feed.xml").read_bytes())
     assert [i.findtext("guid") for i in kept] == ["oremus:2026-12-14:laudes"]
+
+
+def test_each_hour_is_published_at_its_time(tmp_path):
+    config = master.load_config()
+    assert {name: config["show"]["times"][name] for name in ("laudes", "completas")} == {"laudes": "06:00", "completas": "21:00"}
+    assert set(config["show"]["times"]) == set(publish.NAMES)
