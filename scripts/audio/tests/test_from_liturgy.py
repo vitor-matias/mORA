@@ -230,6 +230,25 @@ def test_pauses_between_parts():
                                    ("oremos", 1000), ("prayer", 700), ("amen", 2500)]
 
 
+@pytest.mark.parametrize("blocks, pauses", [
+    # The same words close one psalm and open the next: the second goes after the closing one, within the group.
+    ([("antiphon", "X"), ("psalm", "a *\nb."), ("doxology", DOXOLOGY), ("antiphon", "X"), ("antiphon", "X"), ("psalm", "c *\nd.")],
+     [1500, 1500, 1800, 2500, 1500, 2500]),
+    # The closing antiphon is left out: the second goes after the doxology, not after the next opening antiphon.
+    ([("antiphon", "X"), ("psalm", "a *\nb."), ("doxology", DOXOLOGY), ("antiphon", "Y"), ("psalm", "c *\nd.")],
+     [1500, 1500, 2800, 1500, 2500]),
+    # A closing antiphon in other words, with no psalm after it, still closes.
+    ([("antiphon", "X"), ("psalm", "a *\nb."), ("doxology", DOXOLOGY), ("antiphon", "Z"), ("reading", "e.")],
+     [1500, 1500, 1800, 2500, 2500]),
+])
+def test_the_second_after_a_psalm_goes_where_the_psalm_ends(blocks, pauses):
+    sections = from_liturgy.number(blocks)
+    # The pause after each block: the last piece of each group, and both antiphons of a merged one.
+    ends = [s["pause_after_ms"] for s, after in zip(sections, [*sections[1:], None])
+            if after is None or after["id"][:2] != s["id"][:2] or s["type"] == "antiphon"]
+    assert ends == pauses
+
+
 def test_each_piece_is_saved_at_once_and_only_the_finished_hour_after(bucket, monkeypatch, tmp_path):
     sent = []
     monkeypatch.setattr(r2, "_s3", lambda verb, source, destination, *options: sent.append((verb, destination, options)))

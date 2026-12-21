@@ -493,10 +493,22 @@ def number(blocks: list[tuple[str, str]]) -> list[dict]:
             groups[-1][1].append(text)
         else:
             groups.append((kind, [text]))
+    # The antiphon groups that start by closing a psalm: after its doxology, the words that opened it, or any words
+    # when no psalm follows. The feed can leave the closing one out, and the same words can close one psalm and open the next.
+    closes, opened = set(), None
+    for g, (kind, texts) in enumerate(groups):
+        if kind == "antiphon":
+            psalm_next = g + 1 < len(groups) and groups[g + 1][0] in ("psalm", "canticle")
+            if g and groups[g - 1][0] == "doxology" and (texts[0] == opened or not psalm_next):
+                closes.add(g)
+                opened = texts[1] if len(texts) > 1 else None
+            else:
+                opened = texts[-1]
     sections = []
     for n, (kind, texts) in enumerate(groups, 1):
         pieces: list[tuple[str, int]] = []
-        for text in texts:
+        first_ends = 0  # the last piece of texts[0]
+        for t, text in enumerate(texts):
             if kind in VERSED:
                 pointed = any(line.endswith("*") for line in text.split("\n"))
                 for verse in verses(text):
@@ -505,15 +517,18 @@ def number(blocks: list[tuple[str, str]]) -> list[dict]:
                 pieces[-1] = (pieces[-1][0], STANZA_PAUSE_MS)
             else:
                 pieces += [(chunk, STANZA_PAUSE_MS) for chunk in split_long(text)]
+            if t == 0:
+                first_ends = len(pieces) - 1
         doxology_next = n < len(groups) and groups[n][0] == "doxology"
         amen_next = n < len(groups) and groups[n][0] == "amen"
         closing = BEFORE_DOXOLOGY_MS if doxology_next else BEFORE_AMEN_MS if amen_next else LINKING_PAUSE_MS.get(kind, PART_PAUSE_MS)
-        # A psalm ends with its antiphon, said after the doxology, or with the doxology when none follows.
-        after_psalm = (kind == "antiphon" and n > 1 and groups[n - 2][0] == "doxology"
-                       or kind == "doxology" and not (n < len(groups) and groups[n][0] == "antiphon"))
-        if after_psalm or n < len(groups) and groups[n][0] == "our_father":
+        # A psalm ends with its closing antiphon, or with the doxology when that is left out.
+        if kind == "doxology" and n not in closes or n < len(groups) and groups[n][0] == "our_father":
             closing += BREATH_MS
         pieces[-1] = (pieces[-1][0], closing)
+        if n - 1 in closes:
+            text, pause = pieces[first_ends]
+            pieces[first_ends] = (text, max(pause, LINKING_PAUSE_MS["antiphon"]) + BREATH_MS)
         for i, (text, pause) in enumerate(pieces, 1):
             for word, said in SAID_AS:
                 text = word.sub(said, text)
