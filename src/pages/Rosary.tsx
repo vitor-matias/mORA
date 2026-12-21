@@ -10,6 +10,7 @@ import { getMysteryForToday, generateRosarySequence, mysteries, MYSTERY_LABELS }
 import { formatISODate } from "@/lib/format";
 import { haptic } from "@/lib/haptics";
 import { useDayRollover } from "@/lib/useDayRollover";
+import { lenis } from "@/lib/smoothScroll";
 import { Sheet, type SheetHandle } from "@/components/Sheet";
 import { BeadAudio } from "@/components/BeadAudio";
 import { tercoRecording } from "@/lib/spokenTerco";
@@ -145,6 +146,7 @@ export default function Rosary() {
 
     // Scroll to top on step change
     useEffect(() => {
+        lenis?.reset();
         window.scrollTo(0, 0);
     }, [currentStepIndex]);
 

@@ -320,7 +320,8 @@ export function Sheet({
     };
 
     return (
-        <div className={`fixed inset-0 z-50 flex justify-center ${bottomSheet ? 'items-end' : 'items-center p-4'}`}>
+        // Lenis would scroll the page behind a sheet too short to scroll itself.
+        <div data-lenis-prevent className={`fixed inset-0 z-50 flex justify-center ${bottomSheet ? 'items-end' : 'items-center p-4'}`}>
             <div
                 ref={scrimRef}
                 aria-hidden="true"

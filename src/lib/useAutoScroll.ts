@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAppStore, SCROLL_LEVELS, scrollLevelIndex, scrollSpeedAt } from '@/store/app';
+import { lenis } from '@/lib/smoothScroll';
 
 /** Quiet time after the gesture (and its momentum) before auto-scroll resumes. */
 const SETTLE_MS = 200;
@@ -71,6 +72,7 @@ export function useAutoScroll(contentKey: unknown): AutoScroll {
         setIsScrolling(true);
         // Seed the float accumulator with the current position so we don't
         // jump on start.
+        lenis?.reset();
         scrollAccRef.current = window.scrollY;
         lastTimeRef.current = null;
 
@@ -136,7 +138,11 @@ export function useAutoScroll(contentKey: unknown): AutoScroll {
             if (Math.abs(window.scrollY - m.fromY) > window.innerHeight) { stop(); return; }
             if (touching) return;
             window.clearTimeout(m.settle);
-            m.settle = window.setTimeout(endManual, SETTLE_MS);
+            m.settle = window.setTimeout(() => {
+                // The last sub-pixels of a wheel glide outlast its scroll events.
+                lenis?.reset();
+                endManual();
+            }, SETTLE_MS);
         };
         // A finger landing mid-settle (catching the momentum) must hold the
         // pause; with no manual scroll under way, a tap on the controls is a no-op.

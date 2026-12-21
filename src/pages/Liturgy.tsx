@@ -12,6 +12,7 @@ import type { MassMode } from "@/store/app";
 import { formatDisplayDate, formatISODate } from "@/lib/format";
 import { useAutoScroll } from "@/lib/useAutoScroll";
 import { useDayRollover } from "@/lib/useDayRollover";
+import { lenis } from "@/lib/smoothScroll";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { AutoScrollButton, AutoScrollSpeedRow, AutoScrollFab } from "@/components/AutoScroll";
 import { DayCard } from "@/components/DayInfo";
@@ -389,6 +390,7 @@ export default function Liturgy() {
             // row below xl; the shorter global top bar at xl)
             const offset = 130;
             const top = el.getBoundingClientRect().top + window.scrollY - offset;
+            lenis?.reset();
             window.scrollTo({ top, behavior: 'smooth' });
         }
     }, [stopScroll]);

@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { AutoScrollButton, AutoScrollSpeedRow, AutoScrollFab } from "@/components/AutoScroll";
 import { useAutoScroll } from "@/lib/useAutoScroll";
 import { useDayRollover } from "@/lib/useDayRollover";
+import { lenis } from "@/lib/smoothScroll";
 import { getDefaultHoursDate, getHourForTime } from "@/lib/hours";
 import { formatISODate } from "@/lib/format";
 import { DateNav } from "@/components/DateNav";
@@ -183,6 +184,7 @@ function SkipInvitatory({ target, onSkip }: { target: string | undefined; onSkip
                     if (!sectionEl) return;
                     const hinoEl = Array.from(sectionEl.querySelectorAll('h3, h6, font[color="red"], span.text-liturgy-700'))
                         .find(el => el.textContent?.trim().toLowerCase() === 'hino');
+                    lenis?.reset();
                     (hinoEl ?? sectionEl).scrollIntoView({ behavior: 'smooth', block: 'center' });
                 }}
                 className="w-full py-3 px-4 text-sm font-bold shadow-lg shadow-liturgy-900/10 bg-liturgy-700 hover:bg-liturgy-800 dark:bg-liturgy-400 dark:hover:bg-liturgy-300 text-white dark:text-zinc-950 rounded-2xl flex items-center justify-center gap-2 pressable"
