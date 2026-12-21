@@ -127,8 +127,7 @@ def episode(liturgy: dict, day: str, hour: str, config: dict, public: Path) -> E
         {"startTime": c["start"], "endTime": c["end"], "title": c["title"]} for c in chapters]})
 
     url = f"{config['audio_base'].rstrip('/')}/audio/podcast/{audio.name}"
-    # At the time it is prayed: until then the site leaves it out of the feed.
-    published = datetime.combine(date.fromisoformat(day), time.fromisoformat(show["times"][hour]), LISBON)
+    published = published_at(day, hour, show)
     item = ET.Element("item")
 
     def add(name: str, value: str | None = None, **attributes: str) -> None:
@@ -157,9 +156,23 @@ def files(item: ET.Element) -> set[str]:
     return {audio, audio.removesuffix(".mp3") + ".json"}
 
 
+def published_at(day: str, hour: str, show: dict) -> datetime:
+    """When the Hour is prayed: until then the site leaves it out of the feed.
+
+    The Hours a second apart, so that two at the same time (Leitura and Laudes) are still listed in order.
+    """
+    at = datetime.combine(date.fromisoformat(day), time.fromisoformat(show["times"][hour]), LISBON)
+    return at + timedelta(seconds=list(NAMES).index(hour))
+
+
 def feed(items: list[ET.Element], config: dict) -> bytes:
     """The whole feed: the newest first, each Hour once (the last given wins), as far back as keep_days."""
     show, folder = config["show"], f"{config['audio_base'].rstrip('/')}/audio/podcast"
+    for item in items:  # episodes published before the times changed are dated again
+        match = re.fullmatch(r"oremus:(\d{4}-\d\d-\d\d):(\w+)", item.findtext("guid") or "")
+        if match and match[2] in show["times"]:
+            day, hour = match.groups()
+            item.find("pubDate").text = format_datetime(published_at(day, hour, show))
     when = {id(item): parsedate_to_datetime(item.findtext("pubDate")) for item in items}
     kept = sorted({item.findtext("guid"): item for item in items}.values(), key=lambda i: when[id(i)], reverse=True)
     if kept:
