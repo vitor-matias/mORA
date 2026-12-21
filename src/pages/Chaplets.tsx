@@ -12,6 +12,7 @@ import type { ChapletMode } from "@/store/app";
 import { CHAPLETS, generateChapletSequence, getChaplet, beadsPerGroup } from "@/lib/chaplets";
 import type { Chaplet } from "@/lib/chaplets";
 import { haptic } from "@/lib/haptics";
+import { lenis } from "@/lib/smoothScroll";
 import { getMysteryForToday, MYSTERY_LABELS } from "@/lib/rosary";
 
 /**
@@ -249,7 +250,7 @@ function ChapletPlayer({ chaplet }: { chaplet: Chaplet }) {
     useEffect(() => () => setBottomBarYielded(false), [setBottomBarYielded]);
 
     // Every bead is a new card — start it at the top of the screen.
-    useEffect(() => { window.scrollTo(0, 0); }, [stepIndex]);
+    useEffect(() => { lenis?.reset(); window.scrollTo(0, 0); }, [stepIndex]);
 
     // The last bead is the end of it: there is nothing after the final prayer
     // to advance to, and nothing to record.

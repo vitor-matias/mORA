@@ -7,6 +7,7 @@ import { useAutoUnlock } from "@/lib/useAutoUnlock";
 import { fetchLiturgicalColorFromCalendar, preloadUpcomingLiturgy } from "@/lib/liturgy";
 import { formatISODate } from "@/lib/format";
 import { useDayRollover } from "@/lib/useDayRollover";
+import { lenis } from "@/lib/smoothScroll";
 import { useBadgeAwards } from "@/lib/palavra/useBadgeAwards";
 import { BadgeAward } from "@/components/palavra/BadgeAward";
 import { TabBar } from "./TabBar";
@@ -51,6 +52,7 @@ async function refreshLiturgicalColor(): Promise<void> {
 function ScrollToTop() {
     const { pathname } = useLocation();
     useEffect(() => {
+        lenis?.reset();
         window.scrollTo(0, 0);
     }, [pathname]);
     return null;
