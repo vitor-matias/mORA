@@ -58,6 +58,7 @@ master:
 show:
   title: Oremus – Liturgia das Horas
   author: Oremus
+  email: vitor@xorbitor.com  # public, in the feed
   description: A Liturgia das Horas rezada em português, todos os dias.
   link: https://oremus.pt
   language: pt-PT

@@ -147,6 +147,8 @@ def test_an_hour_becomes_an_episode(tmp_path, monkeypatch, capsys, with_sounds):
 
     items = publish.published_items((public / "audio/podcast/feed.xml").read_bytes())
     assert [i.findtext("guid") for i in items] == ["oremus:2026-12-15:laudes", "oremus:2026-12-14:laudes"]
+    channel = ET.fromstring((public / "audio/podcast/feed.xml").read_bytes()).find("channel")
+    assert channel.findtext(f"{{{publish.ITUNES}}}owner/{{{publish.ITUNES}}}email") == config["show"]["email"]
     enclosure = items[0].find("enclosure")
     audio = public / "audio/podcast" / enclosure.get("url").rsplit("/", 1)[1]
     assert enclosure.get("length") == str(audio.stat().st_size)
@@ -241,6 +243,14 @@ def test_publishing_without_a_cover_and_past_a_failed_hour(tmp_path, monkeypatch
     assert sent == ["feed.xml"]
     kept = publish.published_items((tmp_path / "audio/podcast/feed.xml").read_bytes())
     assert [i.findtext("guid") for i in kept] == ["oremus:2026-12-14:laudes"]
+
+    # A feed whose settings changed goes up even when every Hour fails (here, without an owner); an unchanged one does not.
+    for before, pushed in ((publish.feed([entry("2026-12-14")], {**config, "show": {**config["show"], "email": None}}), ["feed.xml"]),
+                           (publish.feed([entry("2026-12-14")], config), [])):
+        monkeypatch.setattr(publish, "current_feed", lambda *_, before=before: before)
+        sent.clear()
+        assert len(publish.run(["2026-12-15"], ["laudes"], config, tmp_path, upload=True)) == 1
+        assert sent == pushed
 
 
 def test_the_seasons_that_change_the_sounds():
