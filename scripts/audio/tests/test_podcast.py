@@ -244,6 +244,14 @@ def test_publishing_without_a_cover_and_past_a_failed_hour(tmp_path, monkeypatch
     kept = publish.published_items((tmp_path / "audio/podcast/feed.xml").read_bytes())
     assert [i.findtext("guid") for i in kept] == ["oremus:2026-12-14:laudes"]
 
+    # A feed whose settings changed goes up even when every Hour fails (here, without an owner); an unchanged one does not.
+    for before, pushed in ((publish.feed([entry("2026-12-14")], {**config, "show": {**config["show"], "email": None}}), ["feed.xml"]),
+                           (publish.feed([entry("2026-12-14")], config), [])):
+        monkeypatch.setattr(publish, "current_feed", lambda *_, before=before: before)
+        sent.clear()
+        assert len(publish.run(["2026-12-15"], ["laudes"], config, tmp_path, upload=True)) == 1
+        assert sent == pushed
+
 
 def test_the_seasons_that_change_the_sounds():
     assert master.easter(2027) == master.date(2027, 3, 28)

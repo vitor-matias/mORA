@@ -193,9 +193,10 @@ def feed(items: list[ET.Element], config: dict) -> bytes:
     add("language", show["language"])
     add(f"{{{ATOM}}}link", href=show["feed"], rel="self", type="application/rss+xml")
     add(f"{{{ITUNES}}}author", show["author"])
-    owner = add(f"{{{ITUNES}}}owner")  # where Spotify and Apple send the code that proves the podcast is ours
-    add(f"{{{ITUNES}}}name", show["author"], parent=owner)
-    add(f"{{{ITUNES}}}email", show["email"], parent=owner)
+    if show.get("email"):  # where Spotify and Apple send the code that proves the podcast is ours
+        owner = add(f"{{{ITUNES}}}owner")
+        add(f"{{{ITUNES}}}name", show["author"], parent=owner)
+        add(f"{{{ITUNES}}}email", show["email"], parent=owner)
     add(f"{{{ITUNES}}}type", "episodic")
     add(f"{{{ITUNES}}}explicit", "false")
     category, *inner = show["category"]
@@ -228,7 +229,8 @@ def run(days: list[str], hours: list[str], config: dict, public: Path, upload: b
     """Return one line per Hour that failed; the others are published all the same."""
     folder = public / "audio" / "podcast"
     folder.mkdir(parents=True, exist_ok=True)
-    items = published_items(current_feed(config, folder / "feed.xml", upload))
+    existing = current_feed(config, folder / "feed.xml", upload)
+    items = published_items(existing)
     failures, made = [], []
     for day in days:
         try:
@@ -252,8 +254,10 @@ def run(days: list[str], hours: list[str], config: dict, public: Path, upload: b
         # The clean-up of a full bucket deletes old episodes; the feed must not go on naming them.
         there = r2.names("audio/podcast")
         items = [item for item in items if there.issuperset(files(item))]
-    if made or len(items) < listed:
-        (folder / "feed.xml").write_bytes(feed(items + made, config))
+    whole = feed(items + made, config)
+    # Also when only the settings changed; but never a first, empty feed.
+    if made or len(items) < listed or existing is not None and whole != existing:
+        (folder / "feed.xml").write_bytes(whole)
         cover = asset(config, "show", "cover")
         if cover:
             (folder / f"cover{cover.suffix}").write_bytes(cover.read_bytes())
