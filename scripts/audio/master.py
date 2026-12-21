@@ -18,6 +18,7 @@ import sys
 import tempfile
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 from pathlib import Path
 
 import yaml
@@ -39,6 +40,56 @@ TITLES = {
 READINGS = ("Leitura breve", "Primeira leitura", "Segunda leitura")
 # How long the room rings after the last word when no music closes the Hour.
 TAIL = 2.5
+# The line the episode's notes give for each season that changes the sounds.
+SEASON_NOTES = {
+    "advent": "No Advento, o órgão cala-se.",
+    "lent": "Na Quaresma, o órgão cala-se.",
+    "triduum": "No Tríduo Pascal, calam-se o órgão e os sinos.",
+    "dead": "Na Comemoração de todos os fiéis defuntos, sem órgão, e um só toque de sino, grave.",
+}
+EVENING = ("vesperas", "completas")
+
+
+def easter(year: int) -> date:
+    """Easter Sunday, by the anonymous Gregorian computus."""
+    a, (b, c) = year % 19, divmod(year, 100)
+    d, e = divmod(b, 4)
+    g = (b - (b + 8) // 25 + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month, day = divmod(h + l - 7 * m + 114, 31)
+    return date(year, month, day + 1)
+
+
+def season(day: str, hour: str) -> str | None:
+    """The season whose rules change an Hour's sounds: advent, lent, triduum, dead (All Souls' Day), or None."""
+    d, evening = date.fromisoformat(day), hour in EVENING
+    thursday = easter(d.year) - timedelta(3)
+    advent = date(d.year, 12, 3) - timedelta((date(d.year, 12, 3).weekday() + 1) % 7)  # the Sunday on or before 3 December
+    if (d.month, d.day) == (11, 2):
+        return "dead"
+    if thursday < d < easter(d.year) or d == thursday and evening:  # from the Mass of the Lord's Supper to the Vigil
+        return "triduum"
+    if easter(d.year) - timedelta(46) <= d <= thursday:
+        return "lent"
+    # Advent begins with the First Vespers of its first Sunday, and ends with the First Vespers of Christmas.
+    if advent <= d < date(d.year, 12, 24) or d == advent - timedelta(1) and evening or (d.month, d.day) == (12, 24) and not evening:
+        return "advent"
+    return None
+
+
+def for_hour(config: dict, day: str, hour: str) -> dict:
+    """The settings, with the bell and organ of this Hour on this day."""
+    now = season(day, hour)
+    bell = {**config["bell"], "sound": (config["bell"].get("sound") or {}).get(hour)}
+    if now == "triduum":
+        bell["sound"] = None
+    elif now == "dead":
+        bell |= {"sound": bell.get("toll"), "once": True}
+    organ = hour in config.get("organ_hours", []) and now is None
+    return {**config, "bell": bell, **({} if organ else {"intro": {}, "outro": {}})}
 
 
 def load_config(path: Path = CONFIG) -> dict:
@@ -339,18 +390,20 @@ def master(mix: Path, output: Path, target: dict) -> None:
 
 def master_hour(day: str, hour: str, config: dict, public: Path) -> tuple[Path, list[dict]]:
     """Make audio/podcast/<day>-<hour>.mp3. Returns it, and its chapters as {"title", "start", "end"}."""
+    config = for_hour(config, day, hour)
     manifest = fetch_hour(day, hour, config["audio_base"].rstrip("/"), public)
     parts = sections(manifest["tracks"], hour)
     bell = config["bell"] if asset(config, "bell", "sound") else {"before": [], "ahead": 0}
-    tracks = paced(manifest["tracks"], parts, config.get("gaps") or {}, bell["before"], bell["ahead"])
+    rung = [title for title, i in parts if i and title in bell["before"]][:1 if bell.get("once") else None]
+    tracks = paced(manifest["tracks"], parts, config.get("gaps") or {}, rung, bell["ahead"])
     output = public / "audio" / "podcast" / f"{day}-{hour}.mp3"
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         speech, mix = Path(tmp) / "speech.mp3", Path(tmp) / "mix.wav"
         starts = join({**manifest, "tracks": tracks}, speech, public, timed=True)
         # A part that a bell announces starts at the bell.
-        begins = [(title, starts[i] - (bell["ahead"] if i and title in bell["before"] else 0)) for title, i in parts]
-        lead = design(speech, mix, [at for (title, at), (_, i) in zip(begins, parts) if i and title in bell["before"]],
+        begins = [(title, starts[i] - (bell["ahead"] if title in rung else 0)) for title, i in parts]
+        lead = design(speech, mix, [at for title, at in begins if title in rung],
                       antiphons(tracks, starts, seconds(speech)), config)
         master(mix, output, config["master"])
     edges = [0.0, *(round(lead + at, 3) for _, at in begins[1:]), round(seconds(output), 3)]

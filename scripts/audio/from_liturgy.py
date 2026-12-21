@@ -50,6 +50,7 @@ PART_PAUSE_MS = 2500
 LINKING_PAUSE_MS = {"antiphon": 1500, "doxology": 1800, "oremos": 1000, "verse": 1500}
 BEFORE_DOXOLOGY_MS = 1500
 BEFORE_AMEN_MS = 700
+BREATH_MS = 1000  # more, after a psalm and before the Our Father: time to pray it, not only hear it
 MARKER = re.compile(r"(?:V\.|R\.|Ant\.?(?:\s*\d+)?|—)$")
 
 
@@ -507,6 +508,11 @@ def number(blocks: list[tuple[str, str]]) -> list[dict]:
         doxology_next = n < len(groups) and groups[n][0] == "doxology"
         amen_next = n < len(groups) and groups[n][0] == "amen"
         closing = BEFORE_DOXOLOGY_MS if doxology_next else BEFORE_AMEN_MS if amen_next else LINKING_PAUSE_MS.get(kind, PART_PAUSE_MS)
+        # A psalm ends with its antiphon, said after the doxology, or with the doxology when none follows.
+        after_psalm = (kind == "antiphon" and n > 1 and groups[n - 2][0] == "doxology"
+                       or kind == "doxology" and not (n < len(groups) and groups[n][0] == "antiphon"))
+        if after_psalm or n < len(groups) and groups[n][0] == "our_father":
+            closing += BREATH_MS
         pieces[-1] = (pieces[-1][0], closing)
         for i, (text, pause) in enumerate(pieces, 1):
             for word, said in SAID_AS:

@@ -220,11 +220,14 @@ def test_the_command_targets_r2_and_refuses_a_bad_account(monkeypatch, tmp_path)
 
 def test_pauses_between_parts():
     html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 1')} Um.</p><p>{RED('Salmo 1')}</p><p>a *<br />b.</p>"
-            f"<p>Glória ao Pai e ao Filho *<br />como era no princípio.</p><p>{RED('Ant.')} Um.</p><h3>{RED('Oração')}</h3><p>Fim.</p>")
+            f"<p>Glória ao Pai e ao Filho *<br />como era no princípio.</p><p>{RED('Ant.')} Um.</p><h3>{RED('Preces')}</h3><p>Ouvi-nos.</p>"
+            f"<h3>{RED('Oração dominical')}</h3><p>Pai nosso.</p><h3>{RED('Oração')}</h3><p>Fim.</p>")
     parts = [{"title": "Sexta", "verses": [{"order": 1, "text": html}]}]
     sections = build({"masses": [{"date": "2026-12-05"}], "memories": [{"parts": parts}]}, "2026-12-05", "sexta")["sections"]
     last = {s["id"][:2]: (s["type"], s["pause_after_ms"]) for s in sections}
-    assert list(last.values()) == [("antiphon", 1500), ("psalm", 1500), ("doxology", 1800), ("antiphon", 1500), ("oremos", 1000), ("prayer", 700), ("amen", 2500)]
+    assert list(last.values()) == [("antiphon", 1500), ("psalm", 1500), ("doxology", 1800), ("antiphon", 2500),  # a second more after a psalm
+                                   ("preces", 3500), ("our_father", 2500),  # and before the Our Father
+                                   ("oremos", 1000), ("prayer", 700), ("amen", 2500)]
 
 
 def test_each_piece_is_saved_at_once_and_only_the_finished_hour_after(bucket, monkeypatch, tmp_path):
