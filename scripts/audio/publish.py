@@ -127,8 +127,8 @@ def episode(liturgy: dict, day: str, hour: str, config: dict, public: Path) -> E
         {"startTime": c["start"], "endTime": c["end"], "title": c["title"]} for c in chapters]})
 
     url = f"{config['audio_base'].rstrip('/')}/audio/podcast/{audio.name}"
-    # One minute apart from midnight, so that apps list the day's Hours in order.
-    published = datetime.combine(date.fromisoformat(day), time(minute=list(NAMES).index(hour)), LISBON)
+    # At the time it is prayed: until then the site leaves it out of the feed.
+    published = datetime.combine(date.fromisoformat(day), time.fromisoformat(show["times"][hour]), LISBON)
     item = ET.Element("item")
 
     def add(name: str, value: str | None = None, **attributes: str) -> None:
@@ -177,7 +177,7 @@ def feed(items: list[ET.Element], config: dict) -> bytes:
     add("link", show["link"])
     add("description", show["description"])
     add("language", show["language"])
-    add(f"{{{ATOM}}}link", href=f"{folder}/feed.xml", rel="self", type="application/rss+xml")
+    add(f"{{{ATOM}}}link", href=show["feed"], rel="self", type="application/rss+xml")
     add(f"{{{ITUNES}}}author", show["author"])
     add(f"{{{ITUNES}}}type", "episodic")
     add(f"{{{ITUNES}}}explicit", "false")

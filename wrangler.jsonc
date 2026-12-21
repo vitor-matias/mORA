@@ -1,6 +1,6 @@
-// The app as a Cloudflare Worker serving the built dist/ as static assets —
-// no Worker code. Build with the VITE_* variables set, as the GitHub Pages
-// deploy does, then `npm run deploy:cloudflare`.
+// The app as a Cloudflare Worker serving the built dist/ as static assets,
+// with code only for the podcast feed (workers/site). Build with the VITE_*
+// variables set, as the GitHub Pages deploy does, then `npm run deploy:cloudflare`.
 //
 // No `build` block: Workers Builds runs `npm run build` in its own build
 // step, which is where the dashboard's build variables are set. A build
@@ -25,7 +25,12 @@
   // No SPA fallback: routing is hash-based, and answering a missing script with
   // index.html and a 200 gets that page saved by the service worker as the
   // script, which leaves the installed app white. Missing files must be 404s.
+  // Code only for /feed.xml (workers/site/worker.ts); everything else is the built app, as before.
+  "main": "workers/site/worker.ts",
   "assets": {
-    "directory": "./dist"
-  }
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/feed.xml"]
+  },
+  "r2_buckets": [{ "binding": "AUDIO", "bucket_name": "oremus-audio" }]
 }
