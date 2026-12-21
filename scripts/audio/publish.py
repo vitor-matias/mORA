@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo
 import r2
 from from_liturgy import HOURS, confirmed_masses, fetch, parse, rubric, spoken, write_json
 from generate_audio import REPO_ROOT
-from master import CONFIG, ERRORS, SEASON_NOTES, asset, download, ffmpeg, load_config, master_hour, season
+from master import CONFIG, ERRORS, asset, download, ffmpeg, load_config, master_hour
 
 ITUNES = "http://www.itunes.com/dtds/podcast-1.0.dtd"
 PODCAST = "https://podcastindex.org/namespace/1.0"
@@ -89,9 +89,8 @@ APP_HOURS = {"leitura": "oficio", "tercia": "intermedia", "sexta": "intermedia",
 def notes(liturgy: dict, day: str, hour: str, link: str) -> str:
     # The feed's title can end with the date, which the first line already gives.
     celebration = re.sub(r"\s*\(\d+ de \w+\)$", "", confirmed_masses(liturgy, day)[0]["title"].strip())
-    why = SEASON_NOTES.get(season(day, hour))
     app = f"{link.rstrip('/')}/liturgia-horas?hora={APP_HOURS.get(hour, hour)}"
-    return "\n".join([f"{NAMES[hour]} – {long_date(day)}", celebration, *([why] if why else []),
+    return "\n".join([f"{NAMES[hour]} – {long_date(day)}", celebration,
                       "", "Nesta Hora:", *citations(liturgy, hour), "", f"Para rezar com o texto, na aplicação Oremus: {app}"])
 
 
