@@ -69,4 +69,4 @@ show:
   # The whole feed is still public at audio/podcast/feed.xml in the bucket (publish.py reads it from there), and
   # shows each Hour once it is uploaded: subscribe to the address above, never that one.
   # When each Hour is published, in Lisbon. Quoted: YAML would read 07:00 as a number.
-  times: {leitura: "06:00", laudes: "06:00", tercia: "09:00", sexta: "12:00", noa: "15:00", vesperas: "18:00", completas: "21:00"}
+  times: {laudes: "06:00", leitura: "06:01", tercia: "09:00", sexta: "12:00", noa: "15:00", vesperas: "18:00", completas: "21:00"}

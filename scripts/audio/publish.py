@@ -160,7 +160,7 @@ def files(item: ET.Element) -> set[str]:
 def published_at(day: str, hour: str, show: dict) -> datetime:
     """When the Hour is prayed: until then the site leaves it out of the feed.
 
-    The Hours a second apart, so that two at the same time (Leitura and Laudes) are still listed in order.
+    The Hours a second apart, so that two set to the same time are still listed in order.
     """
     at = datetime.combine(date.fromisoformat(day), time.fromisoformat(show["times"][hour]), LISBON)
     return at + timedelta(seconds=list(NAMES).index(hour))

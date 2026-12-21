@@ -282,7 +282,7 @@ def test_each_hour_is_published_at_its_time():
     assert [publish.format_datetime(publish.published_at(d, h, show)) for d, h in [
         ("2026-12-15", "completas"), ("2026-07-15", "completas"), ("2026-12-15", "leitura"), ("2026-12-15", "laudes")]] == [
         "Tue, 15 Dec 2026 21:00:06 +0000", "Wed, 15 Jul 2026 21:00:06 +0100",
-        "Tue, 15 Dec 2026 06:00:00 +0000", "Tue, 15 Dec 2026 06:00:01 +0000"]  # Laudes listed above Leitura
+        "Tue, 15 Dec 2026 06:01:00 +0000", "Tue, 15 Dec 2026 06:00:01 +0000"]  # Laudes published before Leitura
     # An episode published at midnight before the times changed is dated again.
     old = publish.published_items(publish.feed([item("2026-12-15", "completas")], config))[0]
     assert old.findtext("pubDate") == "Tue, 15 Dec 2026 21:00:06 +0000"
