@@ -19,6 +19,7 @@ ORPHAN_DAYS = 7
 # R2 is free up to 10 GB. Nothing is deleted for its age: past this size the oldest days go.
 SIZE_LIMIT = 9 * 10**9
 DATED = re.compile(r"(?:audio/hours|audio/podcast|manifests)/(\d{4}-\d{2}-\d{2})-[a-z]+(?:-[a-z]+)*(?:-[0-9a-f]{8})?\.(?:mp3|json)")
+BEAD = re.compile(r"audio/beads/([a-z0-9-]+)-[0-9a-f]{12}\.mp3")  # a Terço or Coroa, named for its audio
 PIECE = re.compile(r"audio/pt-pt/([0-9a-f]{16})\.(?:opus|mp3)")  # .opus: pieces made before fish MP3s were kept as sent
 CONTENT_TYPES = {".opus": "audio/ogg", ".mp3": "audio/mpeg", ".json": "application/json",
                  ".jpg": "image/jpeg", ".png": "image/png", ".xml": "application/rss+xml"}
@@ -92,14 +93,23 @@ def names(folder: str) -> set[str]:
     return {key.rsplit("/", 1)[1] for key in keys}
 
 
-def expired(objects: list[tuple[str, int, datetime]], manifests: dict[str, set[str]], today: date) -> list[str]:
-    """Keys to delete, given the pieces each manifest names. Only names this pipeline writes are ever chosen."""
+def expired(objects: list[tuple[str, int, datetime]], manifests: dict[str, set[str]], today: date,
+            beads: dict[str, str] | None = None) -> list[str]:
+    """Keys to delete, given the pieces each manifest names and the audio each Terço or Coroa now plays (beads.py).
+
+    Only names this pipeline writes are ever chosen.
+    """
     orphaned_before = datetime.combine(today - timedelta(days=ORPHAN_DAYS), time(), timezone.utc)
     uses = Counter(digest for hashes in manifests.values() for digest in hashes)
     days, pieces, doomed = {}, {}, []
     for key, _, modified in objects:
-        dated, piece = DATED.fullmatch(key), PIECE.fullmatch(key)
-        if dated:
+        dated, piece, bead = DATED.fullmatch(key), PIECE.fullmatch(key), BEAD.fullmatch(key)
+        if bead:
+            # Remade, it gets a new name; the old one goes once it has had time to stop being downloaded.
+            playing = (beads or {}).get(bead[1])
+            if playing and key != f"audio/beads/{playing}" and modified < orphaned_before:
+                doomed.append(key)
+        elif dated:
             days.setdefault(dated[1], []).append(key)
         elif piece:
             pieces.setdefault(piece[1], []).append(key)
@@ -136,7 +146,9 @@ def prune(today: date) -> tuple[int, int]:
             f"manifests/{path.name}": {track["hash"] for track in json.loads(path.read_text(encoding="utf-8"))["tracks"]}
             for path in Path(tmp).glob("*.json")
         }
-        doomed = expired(objects, manifests, today)
+        _s3("sync", _remote("audio/beads"), f"{tmp}/beads", "--exclude", "*", "--include", "*.json")
+        beads = {path.stem: json.loads(path.read_text(encoding="utf-8"))["audio"] for path in Path(tmp, "beads").glob("*.json")}
+        doomed = expired(objects, manifests, today, beads)
         for start in range(0, len(doomed), 1000):  # the most one request takes
             request = Path(tmp) / "delete.request"
             request.write_text(json.dumps({"Objects": [{"Key": k} for k in doomed[start:start + 1000]], "Quiet": True}))

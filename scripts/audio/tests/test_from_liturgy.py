@@ -273,6 +273,18 @@ def test_expired_keeps_recordings_until_the_bucket_is_nearly_full(monkeypatch):
     assert all("pt-pt" not in key for key in r2.expired(objects, {}, date(2026, 12, 5)))
 
 
+def test_expired_takes_the_versions_a_rosary_no_longer_plays():
+    objects = [(key, 10, modified) for key, modified in [
+        ("audio/beads/terco-gozosos-aaaaaaaaaaaa.mp3", OLD), ("audio/beads/terco-gozosos-bbbbbbbbbbbb.mp3", OLD),
+        ("audio/beads/terco-gozosos-cccccccccccc.mp3", NEW), ("audio/beads/terco-gozosos.json", OLD),
+        ("audio/beads/chagas-dddddddddddd.mp3", OLD),  # no timing file read for it: kept
+    ]]
+    playing = {"terco-gozosos": "terco-gozosos-bbbbbbbbbbbb.mp3"}
+    # A version made in the last week stays, as a phone may still be fetching it.
+    assert r2.expired(objects, {}, date(2026, 12, 5), playing) == ["audio/beads/terco-gozosos-aaaaaaaaaaaa.mp3"]
+    assert r2.expired(objects, {}, date(2026, 12, 5)) == []
+
+
 @pytest.mark.parametrize("manifest, deletes", [('{"tracks": [{"hash": "aaaaaaaaaaaaaaaa"}]}', 1), ("{broken", 0)])
 def test_prune_deletes_nothing_when_a_manifest_is_unreadable(monkeypatch, manifest, deletes):
     monkeypatch.setenv("R2_BUCKET", "audio")
@@ -282,7 +294,7 @@ def test_prune_deletes_nothing_when_a_manifest_is_unreadable(monkeypatch, manife
         if arguments[1] == "list-objects-v2":
             return json.dumps([["audio/pt-pt/" + "b" * 16 + ".mp3", 5, "2026-10-01T00:00:00.000Z"],
                                ["manifests/2026-12-05-laudes.json", 7, "2026-12-05T00:00:00+00:00"]])
-        if arguments[1] == "sync":
+        if arguments[1] == "sync" and arguments[2].endswith("/manifests"):
             (Path(arguments[3]) / "2026-12-05-laudes.json").write_text(manifest)
         if arguments[1] == "delete-objects":
             deleted.append(arguments)
