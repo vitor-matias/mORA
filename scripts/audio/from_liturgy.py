@@ -50,6 +50,7 @@ PART_PAUSE_MS = 2500
 LINKING_PAUSE_MS = {"antiphon": 1500, "doxology": 1800, "oremos": 1000, "verse": 1500}
 BEFORE_DOXOLOGY_MS = 1500
 BEFORE_AMEN_MS = 700
+ENDS_PSALM = {"psalm", "canticle", "doxology"}
 BREATH_MS = 1000  # more, after a psalm and before the Our Father: time to pray it, not only hear it
 MARKER = re.compile(r"(?:V\.|R\.|Ant\.?(?:\s*\d+)?|—)$")
 
@@ -493,13 +494,14 @@ def number(blocks: list[tuple[str, str]]) -> list[dict]:
             groups[-1][1].append(text)
         else:
             groups.append((kind, [text]))
-    # The antiphon groups that start by closing a psalm: after its doxology, the words that opened it, or any words
+    # The antiphon groups that start by closing a psalm: after its doxology (or its last verse), the words that opened it, or any words
     # when no psalm follows. The feed can leave the closing one out, and the same words can close one psalm and open the next.
     closes, opened = set(), None
     for g, (kind, texts) in enumerate(groups):
         if kind == "antiphon":
             psalm_next = g + 1 < len(groups) and groups[g + 1][0] in ("psalm", "canticle")
-            if g and groups[g - 1][0] == "doxology" and (texts[0] == opened or not psalm_next):
+            ended = g and groups[g - 1][0] in ENDS_PSALM  # some psalms have no doxology, or have it in their last stanza
+            if ended and (texts[0] == opened or not psalm_next):
                 closes.add(g)
                 opened = texts[1] if len(texts) > 1 else None
             else:
@@ -522,8 +524,9 @@ def number(blocks: list[tuple[str, str]]) -> list[dict]:
         doxology_next = n < len(groups) and groups[n][0] == "doxology"
         amen_next = n < len(groups) and groups[n][0] == "amen"
         closing = BEFORE_DOXOLOGY_MS if doxology_next else BEFORE_AMEN_MS if amen_next else LINKING_PAUSE_MS.get(kind, PART_PAUSE_MS)
-        # A psalm ends with its closing antiphon, or with the doxology when that is left out.
-        if kind == "doxology" and n not in closes or n < len(groups) and groups[n][0] == "our_father":
+        # A psalm ends with its closing antiphon, or, when that is left out, with its doxology or last verse.
+        ends_psalm = kind in ENDS_PSALM and n < len(groups) and n not in closes and not doxology_next
+        if ends_psalm or n < len(groups) and groups[n][0] == "our_father":
             closing += BREATH_MS
         pieces[-1] = (pieces[-1][0], closing)
         if n - 1 in closes:

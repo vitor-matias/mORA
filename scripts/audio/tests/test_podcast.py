@@ -257,7 +257,9 @@ def test_each_hour_has_its_bell_and_only_laudes_and_vesperas_the_organ():
     ordinary = master.for_hour(config, "2027-01-20", "laudes")
     assert ordinary["bell"]["sound"].endswith("bell-laudes.mp3") and ordinary["intro"] == config["intro"]
     assert master.for_hour(config, "2027-01-20", "tercia")["intro"] == {}
-    assert master.for_hour(config, "2026-12-21", "laudes")["intro"] == {}  # Advent
+    advent = master.for_hour(config, "2026-12-21", "laudes")
+    assert advent["intro"] == advent["antiphon_note"] == {}  # the note under the antiphons is organ too
+    assert ordinary["antiphon_note"] == config["antiphon_note"]
     assert master.for_hour(config, "2027-03-26", "laudes")["bell"]["sound"] is None  # Good Friday
     dead = master.for_hour(config, "2026-11-02", "laudes")
     assert dead["bell"]["sound"].endswith("bell-toll.mp3") and dead["bell"]["once"] and dead["outro"] == {}

@@ -89,7 +89,7 @@ def for_hour(config: dict, day: str, hour: str) -> dict:
     elif now == "dead":
         bell |= {"sound": bell.get("toll"), "once": True}
     organ = hour in config.get("organ_hours", []) and now is None
-    return {**config, "bell": bell, **({} if organ else {"intro": {}, "outro": {}})}
+    return {**config, "bell": bell, **({} if organ else {"intro": {}, "outro": {}, "antiphon_note": {}})}
 
 
 def load_config(path: Path = CONFIG) -> dict:

@@ -240,6 +240,12 @@ def test_pauses_between_parts():
     # A closing antiphon in other words, with no psalm after it, still closes.
     ([("antiphon", "X"), ("psalm", "a *\nb."), ("doxology", DOXOLOGY), ("antiphon", "Z"), ("reading", "e.")],
      [1500, 1500, 1800, 2500, 2500]),
+    # No doxology ("Não se diz Glória", or the Gloria in the last stanza): the closing antiphon follows the psalm.
+    ([("antiphon", "X"), ("psalm", "a *\nb."), ("antiphon", "X"), ("antiphon", "Y"), ("psalm", "c *\nd.")],
+     [1500, 2500, 2500, 1500, 2500]),
+    # No doxology and no closing antiphon: the second goes after the psalm itself.
+    ([("antiphon", "X"), ("psalm", "a *\nb."), ("antiphon", "Y"), ("psalm", "c *\nd.")],
+     [1500, 3500, 1500, 2500]),
 ])
 def test_the_second_after_a_psalm_goes_where_the_psalm_ends(blocks, pauses):
     sections = from_liturgy.number(blocks)
