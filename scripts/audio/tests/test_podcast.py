@@ -148,7 +148,7 @@ def test_an_hour_becomes_an_episode(tmp_path, monkeypatch, capsys, with_sounds):
     items = publish.published_items((public / "audio/podcast/feed.xml").read_bytes())
     assert [i.findtext("guid") for i in items] == ["oremus:2026-12-15:laudes", "oremus:2026-12-14:laudes"]
     lines = items[0].findtext("description").split("\n")
-    assert lines[1] == "Terça-feira" and lines[-2].endswith("https://oremus.pt/liturgia-horas?hora=laudes")
+    assert lines[1] == "Terça-feira" and lines[-2].endswith("https://oremus.pt/#/liturgia-horas?hora=laudes")
     assert lines[-1] == "Voz gerada por inteligência artificial."
     channel = ET.fromstring((public / "audio/podcast/feed.xml").read_bytes()).find("channel")
     assert channel.findtext(f"{{{publish.ITUNES}}}owner/{{{publish.ITUNES}}}email") == config["show"]["email"]

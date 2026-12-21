@@ -82,14 +82,14 @@ def citations(liturgy: dict, hour: str) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-# The Hour as the app opens it from a link (the "hora" a reminder opens, in pages/LiturgiaHoras.tsx).
+# The Hour as the app opens it from a link, whose routes come after "#/" (the "hora" a reminder opens, in pages/LiturgiaHoras.tsx).
 APP_HOURS = {"leitura": "oficio", "tercia": "intermedia", "sexta": "intermedia", "noa": "intermedia"}
 
 
 def notes(liturgy: dict, day: str, hour: str, link: str) -> str:
     # The feed's title can end with the date, which the first line already gives.
     celebration = re.sub(r"\s*\(\d+ de \w+\)$", "", confirmed_masses(liturgy, day)[0]["title"].strip())
-    app = f"{link.rstrip('/')}/liturgia-horas?hora={APP_HOURS.get(hour, hour)}"
+    app = f"{link.rstrip('/')}/#/liturgia-horas?hora={APP_HOURS.get(hour, hour)}"
     return "\n".join([f"{NAMES[hour]} – {long_date(day)}", celebration,
                       "", "Nesta Hora:", *citations(liturgy, hour), "", f"Para rezar com o texto, na aplicação Oremus: {app}",
                       "Voz gerada por inteligência artificial."])
