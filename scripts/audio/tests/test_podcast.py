@@ -263,7 +263,14 @@ def test_each_hour_has_its_bell_and_only_laudes_and_vesperas_the_organ():
     assert dead["bell"]["sound"].endswith("bell-toll.mp3") and dead["bell"]["once"] and dead["outro"] == {}
 
 
-def test_each_hour_is_published_at_its_time(tmp_path):
+def test_each_hour_is_published_at_its_time():
     config = master.load_config()
-    assert {name: config["show"]["times"][name] for name in ("laudes", "completas")} == {"laudes": "06:00", "completas": "21:00"}
-    assert set(config["show"]["times"]) == set(publish.NAMES)
+    show = config["show"]
+    assert set(show["times"]) == set(publish.NAMES)
+    assert [publish.format_datetime(publish.published_at(d, h, show)) for d, h in [
+        ("2026-12-15", "completas"), ("2026-07-15", "completas"), ("2026-12-15", "leitura"), ("2026-12-15", "laudes")]] == [
+        "Tue, 15 Dec 2026 21:00:06 +0000", "Wed, 15 Jul 2026 21:00:06 +0100",
+        "Tue, 15 Dec 2026 06:00:00 +0000", "Tue, 15 Dec 2026 06:00:01 +0000"]  # Laudes listed above Leitura
+    # An episode published at midnight before the times changed is dated again.
+    old = publish.published_items(publish.feed([item("2026-12-15", "completas")], config))[0]
+    assert old.findtext("pubDate") == "Tue, 15 Dec 2026 21:00:06 +0000"

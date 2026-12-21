@@ -65,5 +65,7 @@ show:
   cover: assets/cover.jpg  # square, 1400 to 3000 px
   keep_days: 30            # how far back the feed goes
   feed: https://oremus.pt/feed.xml  # served by workers/site, which shows an episode only from its time
+  # The whole feed is still public at audio/podcast/feed.xml in the bucket (publish.py reads it from there), and
+  # shows each Hour once it is uploaded: subscribe to the address above, never that one.
   # When each Hour is published, in Lisbon. Quoted: YAML would read 07:00 as a number.
   times: {leitura: "06:00", laudes: "06:00", tercia: "09:00", sexta: "12:00", noa: "15:00", vesperas: "18:00", completas: "21:00"}
