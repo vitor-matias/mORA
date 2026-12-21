@@ -193,6 +193,9 @@ def feed(items: list[ET.Element], config: dict) -> bytes:
     add("language", show["language"])
     add(f"{{{ATOM}}}link", href=show["feed"], rel="self", type="application/rss+xml")
     add(f"{{{ITUNES}}}author", show["author"])
+    owner = add(f"{{{ITUNES}}}owner")  # where Spotify and Apple send the code that proves the podcast is ours
+    add(f"{{{ITUNES}}}name", show["author"], parent=owner)
+    add(f"{{{ITUNES}}}email", show["email"], parent=owner)
     add(f"{{{ITUNES}}}type", "episodic")
     add(f"{{{ITUNES}}}explicit", "false")
     category, *inner = show["category"]

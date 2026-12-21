@@ -147,6 +147,8 @@ def test_an_hour_becomes_an_episode(tmp_path, monkeypatch, capsys, with_sounds):
 
     items = publish.published_items((public / "audio/podcast/feed.xml").read_bytes())
     assert [i.findtext("guid") for i in items] == ["oremus:2026-12-15:laudes", "oremus:2026-12-14:laudes"]
+    channel = ET.fromstring((public / "audio/podcast/feed.xml").read_bytes()).find("channel")
+    assert channel.findtext(f"{{{publish.ITUNES}}}owner/{{{publish.ITUNES}}}email") == config["show"]["email"]
     enclosure = items[0].find("enclosure")
     audio = public / "audio/podcast" / enclosure.get("url").rsplit("/", 1)[1]
     assert enclosure.get("length") == str(audio.stat().st_size)
