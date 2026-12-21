@@ -91,7 +91,8 @@ def notes(liturgy: dict, day: str, hour: str, link: str) -> str:
     celebration = re.sub(r"\s*\(\d+ de \w+\)$", "", confirmed_masses(liturgy, day)[0]["title"].strip())
     app = f"{link.rstrip('/')}/liturgia-horas?hora={APP_HOURS.get(hour, hour)}"
     return "\n".join([f"{NAMES[hour]} – {long_date(day)}", celebration,
-                      "", "Nesta Hora:", *citations(liturgy, hour), "", f"Para rezar com o texto, na aplicação Oremus: {app}"])
+                      "", "Nesta Hora:", *citations(liturgy, hour), "", f"Para rezar com o texto, na aplicação Oremus: {app}",
+                      "Voz gerada por inteligência artificial."])
 
 
 def tag(source: Path, output: Path, title: str, day: str, text: str, chapters: list[dict], show: dict, cover: Path | None) -> None:
