@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo
 import r2
 from from_liturgy import HOURS, confirmed_masses, fetch, parse, rubric, spoken, write_json
 from generate_audio import REPO_ROOT
-from master import CONFIG, ERRORS, asset, download, ffmpeg, load_config, master_hour
+from master import CONFIG, ERRORS, SEASON_NOTES, asset, download, ffmpeg, load_config, master_hour, season
 
 ITUNES = "http://www.itunes.com/dtds/podcast-1.0.dtd"
 PODCAST = "https://podcastindex.org/namespace/1.0"
@@ -84,7 +84,8 @@ def citations(liturgy: dict, hour: str) -> list[str]:
 
 def notes(liturgy: dict, day: str, hour: str) -> str:
     celebration = confirmed_masses(liturgy, day)[0]["title"].strip()
-    return "\n".join([f"{NAMES[hour]} – {long_date(day)}", celebration, "", *citations(liturgy, hour)])
+    why = SEASON_NOTES.get(season(day, hour))
+    return "\n".join([f"{NAMES[hour]} – {long_date(day)}", celebration, *([why] if why else []), "", *citations(liturgy, hour)])
 
 
 def tag(source: Path, output: Path, title: str, day: str, text: str, chapters: list[dict], show: dict, cover: Path | None) -> None:

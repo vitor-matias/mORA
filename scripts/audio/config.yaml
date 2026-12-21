@@ -17,6 +17,8 @@ chapel:
   dry: 10                  # only the proportion counts: 10 to 0.8 is a wet mix of 7.4 %
   wet: 0.8
 
+# Laudes and Vésperas only, and never in Advent, Lent, the Triduum or on All Souls' Day (master.season).
+organ_hours: [laudes, vesperas]
 intro:
   bed: assets/intro.mp3
   alone: 6                 # seconds before the voice comes in
@@ -31,9 +33,12 @@ bed:
   ramp: 1.5                # seconds to go from one to the other
   fade: 2
 
-bell:
-  sound: assets/bell.mp3
-  before: [Leitura breve, Cântico evangélico]
+bell:                      # each Hour its own, struck once
+  sound: {leitura: assets/bell-leitura.mp3, laudes: assets/bell-laudes.mp3, tercia: assets/bell-tercia.mp3,
+          sexta: assets/bell-sexta.mp3, noa: assets/bell-noa.mp3, vesperas: assets/bell-vesperas.mp3,
+          completas: assets/bell-completas.mp3}
+  toll: assets/bell-toll.mp3  # All Souls' Day: this, once, in place of the Hour's bell
+  before: [Primeira leitura, Leitura breve, Cântico evangélico]
   level_db: -10            # next to the voice
   ahead: 2                 # seconds from the stroke to the voice; it rings on underneath
 

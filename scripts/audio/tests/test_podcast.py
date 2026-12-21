@@ -130,13 +130,14 @@ def test_an_hour_becomes_an_episode(tmp_path, monkeypatch, capsys, with_sounds):
         sound(tmp_path / "assets/chapel_ir.flac", "anoisesrc=d=1:c=pink:seed=1,volume='exp(-4*t)':eval=frame")
         for name in ("intro", "outro"):
             sound(tmp_path / f"assets/{name}.mp3", "sine=f=200:d=20")
-        sound(tmp_path / "assets/bell.mp3", "sine=f=900:d=2")
+        sound(tmp_path / "assets/bell-laudes.mp3", "sine=f=900:d=2")
         for name in ("ambience", "note"):
             sound(tmp_path / f"assets/{name}.flac", "sine=f=150:d=2")
         sound(tmp_path / "assets/cover.jpg", "color=c=red:s=1400x1400", "-frames:v", "1")
     day = {"masses": [{"date": "2026-12-15", "title": "Terça-feira"}],
            "memories": [{"parts": [{"title": t, "verses": []} for t in ("Invitatório", "Laudes")]}]}
     monkeypatch.setattr(publish, "fetch", lambda _: day)
+    monkeypatch.setattr(master, "season", lambda *_: None)  # 15 December is in Advent, which would leave the organ out
     monkeypatch.setattr(publish, "download", lambda url: pytest.fail("nothing should be downloaded"))
     (public / "audio/podcast").mkdir()
     (public / "audio/podcast/feed.xml").write_bytes(publish.feed([item("2026-12-14")], master.load_config()))
@@ -240,6 +241,28 @@ def test_publishing_without_a_cover_and_past_a_failed_hour(tmp_path, monkeypatch
     assert sent == ["feed.xml"]
     kept = publish.published_items((tmp_path / "audio/podcast/feed.xml").read_bytes())
     assert [i.findtext("guid") for i in kept] == ["oremus:2026-12-14:laudes"]
+
+
+def test_the_seasons_that_change_the_sounds():
+    assert master.easter(2027) == master.date(2027, 3, 28)
+    assert [master.season(d, h) for d, h in [
+        ("2026-11-28", "laudes"), ("2026-11-28", "vesperas"), ("2026-12-24", "laudes"), ("2026-12-24", "vesperas"),
+        ("2027-02-10", "laudes"), ("2027-03-25", "laudes"), ("2027-03-25", "vesperas"), ("2027-03-27", "completas"),
+        ("2027-03-28", "laudes"), ("2026-11-02", "tercia")]] == [
+        None, "advent", "advent", None, "lent", "lent", "triduum", "triduum", None, "dead"]
+
+
+def test_each_hour_has_its_bell_and_only_laudes_and_vesperas_the_organ():
+    config = master.load_config()
+    ordinary = master.for_hour(config, "2027-01-20", "laudes")
+    assert ordinary["bell"]["sound"].endswith("bell-laudes.mp3") and ordinary["intro"] == config["intro"]
+    assert master.for_hour(config, "2027-01-20", "tercia")["intro"] == {}
+    advent = master.for_hour(config, "2026-12-21", "laudes")
+    assert advent["intro"] == advent["antiphon_note"] == {}  # the note under the antiphons is organ too
+    assert ordinary["antiphon_note"] == config["antiphon_note"]
+    assert master.for_hour(config, "2027-03-26", "laudes")["bell"]["sound"] is None  # Good Friday
+    dead = master.for_hour(config, "2026-11-02", "laudes")
+    assert dead["bell"]["sound"].endswith("bell-toll.mp3") and dead["bell"]["once"] and dead["outro"] == {}
 
 
 def test_each_hour_is_published_at_its_time():
