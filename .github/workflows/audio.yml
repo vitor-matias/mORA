@@ -16,6 +16,8 @@ name: Generate prayer audio
 #   variable R2_ACCOUNT_ID
 #   variable R2_BUCKET
 #   variable FISH_VOICE_ID
+#   variable PODCAST_HOURS           optional; the Hours to publish as podcast episodes after they are
+#                                    recorded, such as "laudes vesperas completas". Unset: no podcast.
 #   variable FISH_MODEL              optional; s3-pro-free (testing) unless set to s3-pro (paid)
 on:
   schedule:
@@ -89,3 +91,26 @@ jobs:
           fi
           # A second pass picks up only what the first one failed to produce.
           "${command[@]}" || { sleep 60; "${command[@]}"; }
+
+      # Off until PODCAST_HOURS is set: podcast apps copy what is published, and it cannot be called back.
+      - name: Publish the podcast
+        # Also when an Hour or the clean-up failed above: the others were recorded, and are published.
+        if: ${{ !cancelled() && vars.PODCAST_HOURS != '' && inputs.rosary == '' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          DATE: ${{ inputs.date }}
+          DAYS: ${{ inputs.days || '1' }}
+          HOURS: ${{ vars.PODCAST_HOURS }}
+        run: |
+          if ! ffmpeg -hide_banner -h filter=afir | grep irnorm > /dev/null; then
+            echo "::error::The podcast needs ffmpeg 7 or later."
+            exit 1
+          fi
+          pip install -r scripts/audio/requirements.txt
+          read -ra hours <<< "$HOURS"
+          command=(python scripts/audio/publish.py --upload --days "$DAYS" --hours "${hours[@]}")
+          if [ -n "$DATE" ]; then command+=(--date "$DATE"); fi
+          "${command[@]}"

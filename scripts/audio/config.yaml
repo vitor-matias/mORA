@@ -1,0 +1,61 @@
+# The podcast made from the Hours (master.py, publish.py). Paths are relative to this file.
+# An asset that is not there is left out, with a warning: the Hour is still made.
+# The organ, the bell and the chapel in assets/ are synthesized, so nobody holds rights to them.
+
+# Where the recordings are public, and where the podcast goes (audio/podcast/ in the same bucket).
+audio_base: https://audio.oremus.pt
+
+# Silence in seconds, on top of the ~0.35 s the voice leaves. null keeps the pause the app's recording has.
+gaps:
+  between_psalms: null     # 1.5 in the app
+  between_sections: null   # 2.5 in the app, 1.5 after an antiphon
+  before_readings: 2       # and then the bell, if one is rung there
+  after_readings: 3.5
+
+chapel:
+  impulse_response: assets/chapel_ir.flac
+  dry: 10                  # only the proportion counts: 10 to 0.8 is a wet mix of 7.4 %
+  wet: 0.8
+
+intro:
+  bed: assets/intro.mp3
+  alone: 6                 # seconds before the voice comes in
+  under: 8                 # seconds it goes on under the voice, fading out at the end
+outro:
+  bed: assets/outro.mp3
+  alone: 8
+  under: 8
+bed:
+  level_db: -4             # next to the voice, while alone
+  duck_db: -18             # next to the voice, while under it
+  ramp: 1.5                # seconds to go from one to the other
+  fade: 2
+
+bell:
+  sound: assets/bell.mp3
+  before: [Leitura breve, Cântico evangélico]
+  level_db: -10            # next to the voice
+  ahead: 2                 # seconds from the stroke to the voice; it rings on underneath
+
+ambience:                  # the hush of the room, so that a pause is not dead silence
+  sound: assets/ambience.flac
+  level_db: -32            # next to the voice
+antiphon_note:             # an organ note held under the antiphons
+  sound: assets/note.flac
+  level_db: -20
+
+master:
+  loudness: -16            # LUFS
+  true_peak: -1.5          # dBTP
+  range: 7                 # LU
+  bitrate: 128k
+
+show:
+  title: Oremus – Liturgia das Horas
+  author: Oremus
+  description: A Liturgia das Horas rezada em português, todos os dias.
+  link: https://oremus.pt
+  language: pt-PT
+  category: [Religion & Spirituality, Christianity]
+  cover: assets/cover.jpg  # square, 1400 to 3000 px
+  keep_days: 30            # how far back the feed goes

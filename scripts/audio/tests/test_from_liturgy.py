@@ -43,7 +43,6 @@ def test_invitatory_drops_titles_epigraphs_and_alternatives():
     assert sections_from_html(INVITATORY, "Invitatório") == [
         ("invitatory", "Abri os lábios.\nE a boca louvará."),
         ("antiphon", "Vinde."),
-        ("antiphon", "Vinde."),
         ("psalm", "um,\ndois,\ntrês."),
         ("psalm", "quatro,\ncinco,\nseis."),
         ("doxology", "Glória ao Pai e ao Filho\ne ao Espírito Santo,\ncomo era no princípio."),
@@ -52,10 +51,9 @@ def test_invitatory_drops_titles_epigraphs_and_alternatives():
 
 def test_laudes_skips_the_opening_and_keeps_the_individual_dismissal():
     sections = [s for s in build(day(), "2026-12-05")["sections"] if s["type"] != "doxology"]
-    assert [s["id"] for s in sections[1:3]] == ["02_antiphon_1", "02_antiphon_2"]
+    assert [s["id"] for s in sections[1:3]] == ["02_antiphon", "03_psalm_1"]
     start = next(i for i, s in enumerate(sections) if s["raw_text"] == "Cedo.")
     assert [(s["type"], s["raw_text"]) for s in sections[start:]] == [
-        ("antiphon", "Cedo."),
         ("antiphon", "Cedo."),
         ("psalm", "Linha"),
         ("psalm", "outra."),
@@ -131,7 +129,7 @@ def test_psalm_marked_up_in_divs_and_capitalised_heading():
         f"<h3>{RED('Cântico Evangélico')}</h3><p>e *<br />f.</p>"
     )
     assert sections_from_html(html, "Vésperas") == [
-        ("antiphon", "Cedo."), ("antiphon", "Cedo."), ("psalm", "a *\nb."), ("psalm", "c *\nd."),
+        ("antiphon", "Cedo."), ("psalm", "a *\nb."), ("psalm", "c *\nd."),
         ("doxology", DOXOLOGY), ("antiphon", "Cedo."), ("canticle", "e *\nf."), ("doxology", DOXOLOGY),
     ]
 
@@ -159,12 +157,12 @@ def test_epigraph_on_its_own_and_a_missing_closing_antiphon():
         f"<p>{RED('Ant. 2')} Dois.</p><p>{RED('Salmo 2')}</p><p>c *<br />d.</p><p>{RED('Ant.')} Dois.</p>"
     )
     assert [t for _, t in sections_from_html(html, "Laudes")] == [
-        "Um.", "Um.", "a *\nb.", DOXOLOGY, "Dois.", "Dois.", "c *\nd.", DOXOLOGY, "Dois."]
+        "Um.", "a *\nb.", DOXOLOGY, "Dois.", "c *\nd.", DOXOLOGY, "Dois."]
 
 
 def test_a_differing_bare_closing_antiphon_is_said_once():
     html = f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 2')} Um.</p><p>{RED('Salmo 1')}</p><p>a *<br />b.</p><p>{RED('Ant.')} Outro.</p>"
-    assert [t for _, t in sections_from_html(html, "Laudes")] == ["Um.", "Um.", "a *\nb.", DOXOLOGY, "Outro."]
+    assert [t for _, t in sections_from_html(html, "Laudes")] == ["Um.", "a *\nb.", DOXOLOGY, "Outro."]
 
 
 @pytest.fixture
@@ -303,7 +301,7 @@ def test_a_missing_closing_antiphon_does_not_upset_the_gospel_canticle():
     html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 3')} Três.</p><p>{RED('Salmo 1')}</p><p>a *<br />b.</p>"
             f"<h3>{RED('Cântico evangélico')}</h3><p>{RED('Ant.')} Bendito.</p><p>c *<br />d.</p><p>{RED('Ant.')} Bendito.</p>")
     assert [t for _, t in sections_from_html(html, "Laudes")] == [
-        "Três.", "Três.", "a *\nb.", DOXOLOGY, "Bendito.", "Bendito.", "c *\nd.", DOXOLOGY, "Bendito."]
+        "Três.", "a *\nb.", DOXOLOGY, "Bendito.", "c *\nd.", DOXOLOGY, "Bendito."]
 
 
 @pytest.mark.parametrize("body", [
@@ -324,14 +322,14 @@ def test_each_division_of_a_long_psalm_with_its_own_antiphon_gets_a_gloria():
     html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 1')} Um.</p><p>{RED('Salmo 118')}</p><p>{RED('I')}</p><p>a *<br />b.</p>"
             f"<p>{RED('Ant.')} Um.</p><p>{RED('Ant. 2')} Dois.</p><p>{RED('II')}</p><p>c *<br />d.</p><p>{RED('Ant.')} Dois.</p>")
     assert [k for k, _ in sections_from_html(html, "Sexta")] == [
-        "antiphon", "antiphon", "psalm", "doxology", "antiphon", "antiphon", "antiphon", "psalm", "doxology", "antiphon"]
+        "antiphon", "psalm", "doxology", "antiphon", "antiphon", "psalm", "doxology", "antiphon"]
 
 
 def test_a_new_numbered_antiphon_with_the_same_text_opens_a_new_pair():
     html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 1')} Um.</p><p>{RED('Salmo 1')}</p><p>a *<br />b.</p>"
             f"<p>{RED('Ant. 2')} Um.</p><p>{RED('Salmo 2')}</p><p>c *<br />d.</p><p>{RED('Ant.')} Um.</p>")
     assert [t for _, t in sections_from_html(html, "Laudes")] == [
-        "Um.", "Um.", "a *\nb.", DOXOLOGY, "Um.", "Um.", "c *\nd.", DOXOLOGY, "Um."]
+        "Um.", "a *\nb.", DOXOLOGY, "Um.", "c *\nd.", DOXOLOGY, "Um."]
 
 
 def test_joining_copies_the_speech_instead_of_encoding_it_again(monkeypatch, tmp_path):
@@ -395,7 +393,7 @@ def test_every_psalm_ends_with_the_gloria_before_its_antiphon():
     html = (f"<h3>{RED('Salmodia')}</h3><p>{RED('Ant. 1')} Um.</p><p>{RED('Salmo 1')}</p><p>a *<br />b.</p>"
             f"<p>{RED('Salmo 2')}</p><p>c *<br />d.</p><p>{PRINTED}</p><p>{RED('Ant.')} Um.</p>")
     assert sections_from_html(html, "Laudes") == [
-        ("antiphon", "Um."), ("antiphon", "Um."),
+        ("antiphon", "Um."),
         ("psalm", "a *\nb."), ("doxology", DOXOLOGY),  # the first psalm had none printed
         ("psalm", "c *\nd."), ("doxology", PRINTED.replace("<br />", "\n")), ("antiphon", "Um."),
     ]
@@ -406,8 +404,8 @@ def test_a_stated_exception_is_kept_and_its_word_not_read():
             f"<p>{RED('Não se diz')} Glória.</p><p>{RED('Ant.')} Dois.</p>"
             f"<p>{RED('Ant. 3')} Três.</p><p>{RED('Salmo 149')}</p><p>e *<br />f.</p><p>{RED('Ant.')} Três.</p>")
     assert sections_from_html(html, "Laudes") == [
-        ("antiphon", "Dois."), ("antiphon", "Dois."), ("psalm", "c *\nd."), ("antiphon", "Dois."),  # no Gloria
-        ("antiphon", "Três."), ("antiphon", "Três."), ("psalm", "e *\nf."), ("doxology", DOXOLOGY), ("antiphon", "Três."),
+        ("antiphon", "Dois."), ("psalm", "c *\nd."), ("antiphon", "Dois."),  # no Gloria
+        ("antiphon", "Três."), ("psalm", "e *\nf."), ("doxology", DOXOLOGY), ("antiphon", "Três."),
     ]
 
 
@@ -423,7 +421,7 @@ def test_the_divisions_of_one_psalm_get_one_gloria_and_the_feeds_own_form_is_reu
 def test_the_invitatory_psalm_gets_a_gloria_when_the_feed_omits_it():
     html = f"<p>{RED('V.')} Abri.<br />{RED('R.')} E louvará.</p><p>{RED('Ant.')} Vinde.</p><p>{RED('Salmo 94')}</p><p>a<br />b.</p>"
     assert sections_from_html(html, "Invitatório") == [
-        ("invitatory", "Abri.\nE louvará."), ("antiphon", "Vinde."), ("antiphon", "Vinde."), ("psalm", "a\nb."), ("doxology", DOXOLOGY),
+        ("invitatory", "Abri.\nE louvará."), ("antiphon", "Vinde."), ("psalm", "a\nb."), ("doxology", DOXOLOGY),
     ]
 
 
