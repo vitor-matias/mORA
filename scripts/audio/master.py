@@ -81,8 +81,8 @@ def for_hour(config: dict, day: str, hour: str) -> dict:
         bell["sound"] = None
     elif now == "dead":
         bell |= {"sound": bell.get("toll"), "once": True}
-    organ = hour in config.get("organ_hours", []) and now is None
-    return {**config, "bell": bell, **({} if organ else {"intro": {}, "outro": {}, "antiphon_note": {}})}
+    organ = {name: {**config[name], "bed": config[name]["bed"].get(hour) if now is None else None} for name in ("intro", "outro")}
+    return {**config, "bell": bell, **organ}
 
 
 def load_config(path: Path = CONFIG) -> dict:
@@ -248,21 +248,8 @@ def reverb_loudness(speech: Path, ir: Path, target: dict) -> float:
     return float(found["input_i"])
 
 
-def antiphons(tracks: list[dict], starts: list[float], length: float) -> list[tuple[float, float]]:
-    """From when to when antiphons are said. One that follows another closely carries on from it."""
-    out: list[tuple[float, float]] = []
-    for track, start, after in zip(tracks, starts, [*starts[1:], length]):
-        if track["type"] != "antiphon":
-            continue
-        end = after - track["pause_after_ms"] / 1000
-        if out and start - out[-1][1] < 3:
-            start = out.pop()[0]
-        out.append((start, end))
-    return out
-
-
-def design(speech: Path, output: Path, bells: list[float], sung: list[tuple[float, float]], config: dict) -> float:
-    """Put the voice in the chapel, with its music and bells, and a held note under the `sung` spans.
+def design(speech: Path, output: Path, bells: list[float], config: dict) -> float:
+    """Put the voice in the chapel, with its music and bells.
 
     Returns the second the voice starts at.
     """
@@ -319,19 +306,10 @@ def design(speech: Path, output: Path, bells: list[float], sung: list[tuple[floa
             graph.append(f"{add(bell)}{FORMAT},volume={gain}dB,adelay={round((lead + at) * 1000)}:all=1[bell{n}]")
             mixed.append(f"[bell{n}]")
 
-    def hold(path: Path, name: str, at: float, span: float, db: float, fade: float) -> None:
-        """A sound made to be repeated without a seam, from `at` for `span` seconds."""
-        graph.append(f"{add(path, '-stream_loop', '-1')}{FORMAT},atrim=duration={span},asetpts=PTS-STARTPTS,volume={level(path, db)}dB,"
-                     f"afade=t=in:d={fade},afade=t=out:st={max(0, span - fade)}:d={fade},adelay={round(at * 1000)}:all=1[{name}]")
-        mixed.append(f"[{name}]")
-
-    if room := asset(config, "ambience", "sound"):
-        hold(room, "room", 0, total, config["ambience"]["level_db"], 2)
-    if sung and (note := asset(config, "antiphon_note", "sound")):
-        early, late = 1.2, 0.8  # it rises before the first word and goes after the last
-        for n, (start, end) in enumerate(sung):
-            at = max(0, lead + start - early)
-            hold(note, f"note{n}", at, lead + end + late - at, config["antiphon_note"]["level_db"], 1.5)
+    if room := asset(config, "ambience", "sound"):  # made to be repeated without a seam
+        graph.append(f"{add(room, '-stream_loop', '-1')}{FORMAT},atrim=duration={total},asetpts=PTS-STARTPTS,"
+                     f"volume={level(room, config['ambience']['level_db'])}dB,afade=t=in:d=2,afade=t=out:st={max(0, total - 2)}:d=2[room]")
+        mixed.append("[room]")
     graph.append(f"{''.join(mixed)}amix=inputs={len(mixed)}:normalize=0:duration=first,atrim=duration={total}[out]")
     # Floating point: nothing clips before the master sets the level.
     ffmpeg(*inputs, "-filter_complex", ";".join(graph), "-map", "[out]", "-c:a", "pcm_f32le", str(output))
@@ -396,8 +374,7 @@ def master_hour(day: str, hour: str, config: dict, public: Path) -> tuple[Path, 
         starts = join({**manifest, "tracks": tracks}, speech, public, timed=True)
         # A part that a bell announces starts at the bell.
         begins = [(title, starts[i] - (bell["ahead"] if title in rung else 0)) for title, i in parts]
-        lead = design(speech, mix, [at for title, at in begins if title in rung],
-                      antiphons(tracks, starts, seconds(speech)), config)
+        lead = design(speech, mix, [at for title, at in begins if title in rung], config)
         master(mix, output, config["master"])
     edges = [0.0, *(round(lead + at, 3) for _, at in begins[1:]), round(seconds(output), 3)]
     return output, [{"title": title, "start": a, "end": b} for (title, _), a, b in zip(begins, edges, edges[1:])]

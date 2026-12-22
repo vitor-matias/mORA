@@ -1,6 +1,7 @@
 # The podcast made from the Hours (master.py, publish.py). Paths are relative to this file.
 # An asset that is not there is left out, with a warning: the Hour is still made.
-# The organ, the bell and the chapel in assets/ are synthesized, so nobody holds rights to them.
+# The bells and the organ in assets/ are made from single notes of real instruments, in the public domain (CC0):
+# the Versilian Community Sample Library, github.com/sgossner/VCSL. The chapel and the room are synthesized.
 
 # Where the recordings are public, and where the podcast goes (audio/podcast/ in the same bucket).
 audio_base: https://audio.oremus.pt
@@ -17,16 +18,16 @@ chapel:
   dry: 10                  # only the proportion counts: 10 to 0.8 is a wet mix of 7.4 %
   wet: 0.8
 
-# Laudes and Vésperas only, and never in Advent, Lent, the Triduum or on All Souls' Day (master.season).
-organ_hours: [laudes, vesperas]
+# The organ: only the Hours named here, and never in Advent, Lent, the Triduum or on All Souls' Day (master.season).
+# It is heard before the first word and after the last, not under them.
 intro:
-  bed: assets/intro.mp3
-  alone: 6                 # seconds before the voice comes in
-  under: 8                 # seconds it goes on under the voice, fading out at the end
+  bed: {laudes: assets/intro-laudes.mp3, vesperas: assets/intro-vesperas.mp3}
+  alone: 8.5               # seconds before the voice comes in
+  under: 1.5               # seconds it goes on under the voice: the last note dying away
 outro:
-  bed: assets/outro.mp3
-  alone: 8
-  under: 8
+  bed: {laudes: assets/outro-laudes.mp3, vesperas: assets/outro-vesperas.mp3}  # they begin with 2 s of silence
+  alone: 12
+  under: 0
 bed:
   level_db: -4             # next to the voice, while alone
   duck_db: -18             # next to the voice, while under it
@@ -45,9 +46,6 @@ bell:                      # each Hour its own, struck once
 ambience:                  # the hush of the room, so that a pause is not dead silence
   sound: assets/ambience.flac
   level_db: -32            # next to the voice
-antiphon_note:             # an organ note held under the antiphons
-  sound: assets/note.flac
-  level_db: -20
 
 master:
   loudness: -16            # LUFS
