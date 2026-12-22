@@ -129,7 +129,7 @@ def test_an_hour_becomes_an_episode(tmp_path, monkeypatch, capsys, with_sounds):
         (tmp_path / "assets").mkdir()
         sound(tmp_path / "assets/chapel_ir.flac", "anoisesrc=d=1:c=pink:seed=1,volume='exp(-4*t)':eval=frame")
         for name in ("intro", "outro"):
-            sound(tmp_path / f"assets/{name}.mp3", "sine=f=200:d=20")
+            sound(tmp_path / f"assets/{name}-laudes.mp3", "sine=f=200:d=20")
         sound(tmp_path / "assets/bell-laudes.mp3", "sine=f=900:d=2")
         sound(tmp_path / "assets/ambience.flac", "sine=f=150:d=2")
         sound(tmp_path / "assets/cover.jpg", "color=c=red:s=1400x1400", "-frames:v", "1")
@@ -260,12 +260,12 @@ def test_the_seasons_that_change_the_sounds():
 def test_each_hour_has_its_bell_and_only_laudes_and_vesperas_the_organ():
     config = master.load_config()
     ordinary = master.for_hour(config, "2027-01-20", "laudes")
-    assert ordinary["bell"]["sound"].endswith("bell-laudes.mp3") and ordinary["intro"] == config["intro"]
-    assert master.for_hour(config, "2027-01-20", "tercia")["intro"] == {}
-    assert master.for_hour(config, "2026-12-21", "laudes")["intro"] == {}  # Advent
+    assert ordinary["bell"]["sound"].endswith("bell-laudes.mp3") and ordinary["intro"]["bed"].endswith("intro-laudes.mp3")
+    assert master.for_hour(config, "2027-01-20", "tercia")["intro"]["bed"] is None
+    assert master.for_hour(config, "2026-12-21", "laudes")["intro"]["bed"] is None  # Advent
     assert master.for_hour(config, "2027-03-26", "laudes")["bell"]["sound"] is None  # Good Friday
     dead = master.for_hour(config, "2026-11-02", "laudes")
-    assert dead["bell"]["sound"].endswith("bell-toll.mp3") and dead["bell"]["once"] and dead["outro"] == {}
+    assert dead["bell"]["sound"].endswith("bell-toll.mp3") and dead["bell"]["once"] and dead["outro"]["bed"] is None
 
 
 def test_each_hour_is_published_at_its_time():
