@@ -45,9 +45,6 @@ bell:                      # each Hour its own, struck once
 ambience:                  # the hush of the room, so that a pause is not dead silence
   sound: assets/ambience.flac
   level_db: -32            # next to the voice
-antiphon_note:             # an organ note held under the antiphons
-  sound: assets/note.flac
-  level_db: -20
 
 master:
   loudness: -16            # LUFS

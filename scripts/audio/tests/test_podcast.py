@@ -131,8 +131,7 @@ def test_an_hour_becomes_an_episode(tmp_path, monkeypatch, capsys, with_sounds):
         for name in ("intro", "outro"):
             sound(tmp_path / f"assets/{name}.mp3", "sine=f=200:d=20")
         sound(tmp_path / "assets/bell-laudes.mp3", "sine=f=900:d=2")
-        for name in ("ambience", "note"):
-            sound(tmp_path / f"assets/{name}.flac", "sine=f=150:d=2")
+        sound(tmp_path / "assets/ambience.flac", "sine=f=150:d=2")
         sound(tmp_path / "assets/cover.jpg", "color=c=red:s=1400x1400", "-frames:v", "1")
     day = {"masses": [{"date": "2026-12-15", "title": "Terça-feira (15 de dezembro)"}],
            "memories": [{"parts": [{"title": t, "verses": []} for t in ("Invitatório", "Laudes")]}]}
@@ -175,28 +174,21 @@ def test_the_reverb_is_the_proportion_asked_for_whatever_the_room_file(tmp_path,
     sound(tmp_path / "speech.mp3", "aevalsrc='0.3*sin(2*PI*440*t)*lt(t,0.8)':d=2.5:s=44100", "-ac", "1", "-b:a", "64k")
     config = {**master.load_config(), "folder": tmp_path, "intro": {}, "outro": {},
               "chapel": {"impulse_response": "ir.wav", "dry": 10, "wet": 1}}
-    master.design(tmp_path / "speech.mp3", tmp_path / "mix.wav", [], [], config)
+    master.design(tmp_path / "speech.mp3", tmp_path / "mix.wav", [], config)
     voice, echo = (float(master.measure(tmp_path / "mix.wav", config["master"], f"atrim={a}:{b}")["input_i"])
                    for a, b in ((0.1, 0.7), (1.1, 1.7)))
     assert voice - echo == pytest.approx(20, abs=1)
 
 
-def test_the_note_covers_each_antiphon_and_carries_on_to_the_next():
-    said = [{"type": kind, "pause_after_ms": 1500} for kind in ("antiphon", "antiphon", "psalm", "antiphon", "antiphon", "hymn")]
-    assert master.antiphons(said, [0, 5, 10, 40, 45, 50], 60) == [(0, 8.5), (40, 48.5)]
-
-
-def test_the_ambience_fills_the_pauses_and_the_note_only_its_span(tmp_path):
+def test_the_ambience_fills_the_pauses(tmp_path):
     sound(tmp_path / "speech.mp3", "aevalsrc='0.3*sin(2*PI*440*t)*lt(t,2)':d=12:s=44100", "-ac", "1", "-b:a", "64k")
-    for name in ("room", "note"):
-        sound(tmp_path / f"{name}.wav", "sine=f=440:d=1")  # shorter than needed, so it has to repeat
+    sound(tmp_path / "room.wav", "sine=f=440:d=1")  # shorter than needed, so it has to repeat
     config = {**master.load_config(), "folder": tmp_path, "intro": {}, "outro": {}, "chapel": {},
-              "ambience": {"sound": "room.wav", "level_db": -32}, "antiphon_note": {"sound": "note.wav", "level_db": -20}}
-    master.design(tmp_path / "speech.mp3", tmp_path / "mix.wav", [], [(7, 10)], config)
-    voice, pause, note = (float(master.measure(tmp_path / "mix.wav", config["master"], f"atrim={a}:{b}")["input_i"])
-                          for a, b in ((0.5, 1.8), (3, 5), (8, 9.5)))
+              "ambience": {"sound": "room.wav", "level_db": -32}}
+    master.design(tmp_path / "speech.mp3", tmp_path / "mix.wav", [], config)
+    voice, pause = (float(master.measure(tmp_path / "mix.wav", config["master"], f"atrim={a}:{b}")["input_i"])
+                          for a, b in ((0.5, 1.8), (3, 5)))
     assert voice - pause == pytest.approx(32, abs=1.5)
-    assert voice - note == pytest.approx(19, abs=2)  # the two together
 
 
 def test_openings_are_told_from_closings_once_or_twice():
@@ -270,9 +262,7 @@ def test_each_hour_has_its_bell_and_only_laudes_and_vesperas_the_organ():
     ordinary = master.for_hour(config, "2027-01-20", "laudes")
     assert ordinary["bell"]["sound"].endswith("bell-laudes.mp3") and ordinary["intro"] == config["intro"]
     assert master.for_hour(config, "2027-01-20", "tercia")["intro"] == {}
-    advent = master.for_hour(config, "2026-12-21", "laudes")
-    assert advent["intro"] == advent["antiphon_note"] == {}  # the note under the antiphons is organ too
-    assert ordinary["antiphon_note"] == config["antiphon_note"]
+    assert master.for_hour(config, "2026-12-21", "laudes")["intro"] == {}  # Advent
     assert master.for_hour(config, "2027-03-26", "laudes")["bell"]["sound"] is None  # Good Friday
     dead = master.for_hour(config, "2026-11-02", "laudes")
     assert dead["bell"]["sound"].endswith("bell-toll.mp3") and dead["bell"]["once"] and dead["outro"] == {}
