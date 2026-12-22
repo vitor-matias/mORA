@@ -132,14 +132,17 @@ def test_an_hour_becomes_an_episode(tmp_path, monkeypatch, capsys, with_sounds):
             sound(tmp_path / f"assets/{name}-laudes.mp3", "sine=f=200:d=20")
         sound(tmp_path / "assets/bell-laudes.mp3", "sine=f=900:d=2")
         sound(tmp_path / "assets/ambience.flac", "sine=f=150:d=2")
-        sound(tmp_path / "assets/cover.jpg", "color=c=red:s=1400x1400", "-frames:v", "1")
+        for name in ("cover", *(f"cover-{hour}" for hour in publish.NAMES)):
+            sound(tmp_path / f"assets/{name}.jpg", "color=c=red:s=1400x1400", "-frames:v", "1")
     day = {"masses": [{"date": "2026-12-15", "title": "Terça-feira (15 de dezembro)"}],
            "memories": [{"parts": [{"title": t, "verses": []} for t in ("Invitatório", "Laudes")]}]}
     monkeypatch.setattr(publish, "fetch", lambda _: day)
     monkeypatch.setattr(master, "season", lambda *_: None)  # 15 December is in Advent, which would leave the organ out
     monkeypatch.setattr(publish, "download", lambda url: pytest.fail("nothing should be downloaded"))
     (public / "audio/podcast").mkdir()
-    (public / "audio/podcast/feed.xml").write_bytes(publish.feed([item("2026-12-14")], master.load_config()))
+    before = master.load_config()
+    before["show"]["covers"] = {}
+    (public / "audio/podcast/feed.xml").write_bytes(publish.feed([item("2026-12-14")], before))
     config = master.load_config(tmp_path / "config.yaml")
     assert publish.run(["2026-12-15"], ["laudes"], config, public, upload=False) == []
     assert ('is not there' in capsys.readouterr().err) != with_sounds
@@ -159,6 +162,10 @@ def test_an_hour_becomes_an_episode(tmp_path, monkeypatch, capsys, with_sounds):
     stream = info["streams"][0]
     assert (stream["sample_rate"], stream["channels"], stream["bit_rate"]) == ("44100", 2, "128000")
     assert (len(info["streams"]) == 2) == with_sounds  # the cover
+    # Each episode names its Hour's, those already in the feed included.
+    images = [i.find(f"{{{publish.ITUNES}}}image") for i in items]
+    assert [i is not None and i.get("href").endswith("/audio/podcast/cover-laudes.jpg") for i in images] == [with_sounds] * 2
+    assert (public / "audio/podcast/cover-laudes.jpg").is_file() == with_sounds
     assert b"CTOC" in audio.read_bytes()[:500_000]
     chapters = json.loads(audio.with_suffix(".json").read_text(encoding="utf-8"))["chapters"]
     assert [c["title"] for c in chapters] == [c["tags"]["title"] for c in info["chapters"]] == titles(master.sections(LAUDES, "laudes"))

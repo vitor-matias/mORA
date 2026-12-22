@@ -68,6 +68,9 @@ show:
   language: pt-PT
   category: [Religion & Spirituality, Christianity]
   cover: assets/cover.jpg  # square, 1400 to 3000 px
+  covers: {leitura: assets/cover-leitura.jpg, laudes: assets/cover-laudes.jpg, tercia: assets/cover-tercia.jpg,
+           sexta: assets/cover-sexta.jpg, noa: assets/cover-noa.jpg, vesperas: assets/cover-vesperas.jpg,
+           completas: assets/cover-completas.jpg}  # each Hour's own, on its episodes
   keep_days: 30            # how far back the feed goes
   feed: https://oremus.pt/feed.xml  # served by workers/site, which shows an episode only from its time
   # The whole feed is still public at audio/podcast/feed.xml in the bucket (publish.py reads it from there), and
