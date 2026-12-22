@@ -124,7 +124,7 @@ def episode(liturgy: dict, day: str, hour: str, config: dict, public: Path) -> E
     mastered, chapters = master_hour(day, hour, config, public)
     title = f"{NAMES[hour]} – {long_date(day)}"
     tagged = mastered.with_suffix(".tagged.mp3")
-    tag(mastered, tagged, title, day, text, chapters, show, asset(config, "show", "cover"))
+    tag(mastered, tagged, title, day, text, chapters, show, asset(config, "show", "covers", hour) or asset(config, "show", "cover"))
     # Named for its content, as a new version under an old name would go on being served from caches.
     digest = hashlib.sha256(tagged.read_bytes()).hexdigest()[:8]
     audio = mastered.with_name(f"{day}-{hour}-{digest}.mp3")
@@ -182,6 +182,11 @@ def feed(items: list[ET.Element], config: dict) -> bytes:
         if match and match[2] in show["times"]:
             day, hour = match.groups()
             item.find("pubDate").text = format_datetime(published_at(day, hour, show))
+            if cover := asset(config, "show", "covers", hour):
+                image = item.find(f"{{{ITUNES}}}image")
+                if image is None:
+                    image = ET.SubElement(item, f"{{{ITUNES}}}image")
+                image.set("href", f"{folder}/cover-{hour}{cover.suffix}")
     when = {id(item): parsedate_to_datetime(item.findtext("pubDate")) for item in items}
     kept = sorted({item.findtext("guid"): item for item in items}.values(), key=lambda i: when[id(i)], reverse=True)
     if kept:
@@ -266,12 +271,12 @@ def run(days: list[str], hours: list[str], config: dict, public: Path, upload: b
     # Also when only the settings changed; but never a first, empty feed.
     if made or len(items) < listed or existing is not None and whole != existing:
         (folder / "feed.xml").write_bytes(whole)
-        cover = asset(config, "show", "cover")
-        if cover:
-            (folder / f"cover{cover.suffix}").write_bytes(cover.read_bytes())
+        sources = {"cover": asset(config, "show", "cover"), **{f"cover-{hour}": asset(config, "show", "covers", hour) for hour in NAMES}}
+        covers = [folder / f"{name}{source.suffix}" for name, source in sources.items() if source]
+        for path, source in zip(covers, filter(None, sources.values())):
+            path.write_bytes(source.read_bytes())
         if upload:
-            # Last: it must not name what is not there yet.
-            for path in ([folder / f"cover{cover.suffix}"] if cover else []) + [folder / "feed.xml"]:
+            for path in [*covers, folder / "feed.xml"]:  # the feed last: it must not name what is not there yet
                 r2.push_file(path, public)
     return failures
 

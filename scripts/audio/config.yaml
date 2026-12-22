@@ -59,15 +59,19 @@ show:
   email: vitor@xorbitor.com  # public, in the feed
   description: >-
     A Liturgia das Horas, a oração da Igreja ao longo do dia, rezada em português de Portugal. Todos os dias, cada
-    Hora sai à sua hora: Laudes e Ofício de Leitura às 6h, Tércia às 9h, Sexta ao meio-dia, Noa às 15h, Vésperas às
-    18h e Completas às 21h. Salmos, leituras e orações do dia, com tempo para rezar e não só ouvir.
-    A voz é gerada por inteligência artificial. Sinos e órgão: Versilian Community Sample Library (CC0).
+    Hora sai à sua hora: Laudes às 6h, Tércia às 9h, Sexta ao meio-dia, Noa às 15h, Vésperas às 18h e Completas às
+    21h. O Ofício de Leitura sai de manhã, para rezar a qualquer hora. Salmos, leituras e orações do dia, com tempo
+    para rezar e não só ouvir. A voz é gerada por inteligência artificial. Sinos e órgão: Versilian Community Sample
+    Library (CC0).
 
     Para rezar com o texto, a Missa do dia e o Terço, abra a aplicação Oremus: https://oremus.pt
   link: https://oremus.pt
   language: pt-PT
   category: [Religion & Spirituality, Christianity]
   cover: assets/cover.jpg  # square, 1400 to 3000 px
+  covers: {leitura: assets/cover-leitura.jpg, laudes: assets/cover-laudes.jpg, tercia: assets/cover-tercia.jpg,
+           sexta: assets/cover-sexta.jpg, noa: assets/cover-noa.jpg, vesperas: assets/cover-vesperas.jpg,
+           completas: assets/cover-completas.jpg}  # each Hour's own, on its episodes
   keep_days: 30            # how far back the feed goes
   feed: https://oremus.pt/feed.xml  # served by workers/site, which shows an episode only from its time
   # The whole feed is still public at audio/podcast/feed.xml in the bucket (publish.py reads it from there), and
