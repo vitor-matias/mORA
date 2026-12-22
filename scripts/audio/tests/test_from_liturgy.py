@@ -645,3 +645,29 @@ def test_mass_leaves_out_the_procession_gospel_before_the_first_reading():
     parts = from_liturgy.mass_parts(html)
     assert list(parts) == ["leitura-i", "evangelho"]
     assert ("reading", "Paixão.") in parts["evangelho"]
+
+
+@pytest.mark.parametrize("response, dash", [
+    ("<em>Ouvi-nos.</em>", RED("—")), ("<i>Ouvi-nos.</i>", RED("—")), ("<em>Ouvi-nos.</em>", RED("–")), ("<em>Ouvi-nos.</em>", "—"),
+])
+def test_the_response_follows_each_intention_however_it_is_marked(response, dash):
+    html = f"<h3>{RED('Preces')}</h3><p>Oremos:<br />{response}</p><p>Pela Igreja,<br />{dash} guardai-a.</p><p>Pelos doentes,<br />{dash} curai-os.</p>"
+    said = [t for _, t in sections_from_html(html, "Laudes")]
+    assert len(said) == 5 and said[2] == said[4] == "Ouvi-nos."
+    # Some days print it after each intention: then it is not said again.
+    printed = html.replace("guardai-a.", f"guardai-a.<br />{response}").replace("curai-os.", f"curai-os.<br />{response}")
+    assert "".join(t for _, t in sections_from_html(printed, "Laudes")).count("Ouvi-nos.") == 3
+
+
+def test_an_invitatory_antiphon_without_its_label():
+    html = (f"<p>{RED('V.')} Abri.<br />{RED('R.')} E a minha boca.</p><p>Vinde, adoremos.</p><p>{RED('Salmo 94 (95)')}</p>"
+            "<p>Vinde, exultemos,<br />aclamemos.</p><p>Vinde, adoremos.</p>")
+    assert sections_from_html(html, "Invitatório")[1:] == [
+        ("antiphon", "Vinde, adoremos."), ("psalm", "Vinde, exultemos,\naclamemos."), ("doxology", DOXOLOGY), ("antiphon", "Vinde, adoremos.")]
+
+
+def test_psalms_after_the_hymn_without_their_heading():
+    """Neither read as the hymn, nor their divisions left out as if they were other hymns."""
+    html = (f"<h3>{RED('Hino')}</h3><p>Luz.</p><p>{RED('Ant. 1')} Um.</p><p>{RED('Salmo 17')}</p><p>a *<br />b.</p><p>{RED('Ant.')} Um.</p>"
+            f"<p>{RED('Ant. 2')} Dois.</p><p>{RED('II')}</p><p>c *<br />d.</p><p>{RED('Ant.')} Dois.</p>")
+    assert [k for k, _ in sections_from_html(html, "Ofício de Leitura")] == ["hymn", *["antiphon", "psalm", "doxology", "antiphon"] * 2]

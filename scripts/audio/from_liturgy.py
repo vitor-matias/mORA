@@ -91,13 +91,13 @@ class Blocks(HTMLParser):
             red = "#ff0000" in (dict(attrs).get("style") or "")
             self.spans.append(red)
             self.red += red
-        elif tag == "em":
+        elif tag in ("em", "i"):
             self.italic += 1
 
     def handle_endtag(self, tag):
         if tag == "span" and self.spans:
             self.red -= self.spans.pop()
-        elif tag == "em":
+        elif tag in ("em", "i"):
             self.italic -= 1
 
     def handle_data(self, data):
@@ -225,6 +225,7 @@ def sections_from_html(html: str, part: str, gloria: str = DOXOLOGY) -> list[tup
     # feed says "Não se diz Glória" (printed after the Daniel canticle, for one).
     # Only text that follows a "Salmo …" / "Cântico …" heading counts as a psalm, so a rubric before one does not.
     unfinished = skip_gloria = titled = False
+    headed = any(rubric(lines[0]).startswith("Salmo") for _, lines in blocks)
 
     def finish_psalm() -> None:
         nonlocal unfinished, skip_gloria, titled
@@ -254,6 +255,8 @@ def sections_from_html(html: str, part: str, gloria: str = DOXOLOGY) -> list[tup
         if re.match(r"(?:Salmo|Cântico)\b", rubric(first)):
             finish_psalm()  # a new psalm begins, so the one before it is over
             titled = True
+            if kind == "hymn":
+                kind = "psalm"  # some days leave out the "Salmodia" heading
         elif kind in ("psalm", "canticle") and re.fullmatch(r"(?:I{1,3}|IV|V|VI{0,3}|IX|X)", whole) and rubric(first):
             titled = True  # a division of a long psalm, with its own antiphon, is prayed with its own Gloria
         if re.match(r"(?i)não se diz\b", rubric(first)):
@@ -270,7 +273,11 @@ def sections_from_html(html: str, part: str, gloria: str = DOXOLOGY) -> list[tup
         text = join_lines(lines)
         if not text:
             continue
-        if rubric(first).startswith("Ant"):
+        words = re.sub(r"\W", "", text).casefold()
+        # Some days the Invitatory's antiphon has no "Ant.": it is what comes before the psalm, and the same words after it.
+        unmarked = kind == "invitatory" and not rubric(first) and (
+            words == antiphon or headed and not titled and not any(k in ("antiphon", "psalm") for k, _ in out))
+        if rubric(first).startswith("Ant") or unmarked:
             finish_psalm()  # the closing antiphon comes after the Gloria
             if len(text) > 400:
                 raise ValueError("an antiphon runs on for hundreds of characters; the feed layout is not understood")
@@ -292,7 +299,6 @@ def sections_from_html(html: str, part: str, gloria: str = DOXOLOGY) -> list[tup
         if block == "prayer" and not re.search(r"(?i)amen\W*$", text):
             out.append(("amen", "Amen."))  # the people's answer is printed as a rubric, so it is not in the text
         if block == "antiphon":
-            words = re.sub(r"\W", "", text).casefold()
             digits = re.sub(r"\D", "", rubric(lines[0]))
             # A bare "Ant." closes, even where the feed prints a different text from the opening;
             # a differently numbered one opens a new pair, even where the text is the same.
@@ -305,7 +311,8 @@ def sections_from_html(html: str, part: str, gloria: str = DOXOLOGY) -> list[tup
             italic = "\n".join(spoken(line) for line in lines if spoken(line) and all(i for t, r, i in line if t.strip() and not r))
             if italic and not response:
                 response = italic
-            elif response and any(rubric(line).startswith("—") for line in lines):
+            elif (response and any("".join(t for t, _, _ in line).lstrip().startswith(("—", "–")) for line in lines)
+                  and not text.endswith(response)):  # some days print it after each one
                 out.append((block, response))
     finish_psalm()
     return out

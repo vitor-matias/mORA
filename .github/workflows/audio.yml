@@ -22,6 +22,9 @@ name: Generate prayer audio
 on:
   schedule:
     - cron: '15 1 * * *'
+    # Again before the first Hours come out at 06:00 in Lisbon, for a night when the source or fish.audio was down.
+    # What the first run made is reused, so it asks for no speech twice.
+    - cron: '15 3 * * *'
   workflow_dispatch:
     inputs:
       date:
