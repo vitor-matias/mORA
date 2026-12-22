@@ -124,7 +124,7 @@ def episode(liturgy: dict, day: str, hour: str, config: dict, public: Path) -> E
     mastered, chapters = master_hour(day, hour, config, public)
     title = f"{NAMES[hour]} – {long_date(day)}"
     tagged = mastered.with_suffix(".tagged.mp3")
-    tag(mastered, tagged, title, day, text, chapters, show, asset(config, "show", "covers", hour))
+    tag(mastered, tagged, title, day, text, chapters, show, asset(config, "show", "covers", hour) or asset(config, "show", "cover"))
     # Named for its content, as a new version under an old name would go on being served from caches.
     digest = hashlib.sha256(tagged.read_bytes()).hexdigest()[:8]
     audio = mastered.with_name(f"{day}-{hour}-{digest}.mp3")
