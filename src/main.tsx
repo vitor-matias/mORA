@@ -23,6 +23,7 @@ const Chaplets = lazy(() => import('./pages/Chaplets'))
 const Canticos = lazy(() => import('./pages/Canticos'))
 const Semana = lazy(() => import('./pages/Semana'))
 const Confissao = lazy(() => import('./pages/Confissao'))
+const Evangelho = lazy(() => import('./pages/Evangelho'))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -32,6 +33,7 @@ createRoot(document.getElementById('root')!).render(
           <Route index element={<Home />} />
           <Route path="terco" element={<Rosary />} />
           <Route path="liturgia" element={<Liturgy />} />
+          <Route path="liturgia/evangelho" element={<Evangelho />} />
           <Route path="liturgia-horas" element={<LiturgiaHoras />} />
           <Route path="diretorio" element={<LiturgicalDirectory />} />
           <Route path="palavra" element={<Palavra />} />

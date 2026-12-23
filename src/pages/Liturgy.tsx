@@ -1,15 +1,15 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { CheckCircle2, ChevronLeft, RotateCcw } from "lucide-react";
-import { enrichReadingHtml, extractReadings } from "@/lib/readingHtml";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { CheckCircle2, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
+import { enrichReadingHtml, extractReadings, findGospelEnding, findGospelHeading } from "@/lib/readingHtml";
 import { fetchDailyLiturgy, fetchLiturgicalColorFromCalendar, getDefaultMassDate } from "@/lib/liturgy";
 import type { DailyLiturgy, LiturgicalDayInfo } from "@/lib/liturgy";
 import { buildGuidedMassHtml } from "@/lib/massGuide";
 import { resolveMassOrdo } from "@/lib/massOrdo";
 import { useAppStore, isCompletedToday, clampMassMode } from "@/store/app";
 import type { MassMode } from "@/store/app";
-import { formatDisplayDate, formatISODate } from "@/lib/format";
+import { formatDisplayDate, formatISODate, parseDateParam } from "@/lib/format";
 import { useAutoScroll } from "@/lib/useAutoScroll";
 import { useDayRollover } from "@/lib/useDayRollover";
 import { lenis } from "@/lib/smoothScroll";
@@ -20,21 +20,6 @@ import { DateNav } from "@/components/DateNav";
 import { SaintOfDayCard } from "@/components/SaintOfDay";
 import { HourAudio } from "@/components/HourAudio";
 import { hourAudioUrl } from "@/lib/hourAudio";
-
-
-// Parses a ?date=YYYY-MM-DD param. Round-trip check because JS normalizes
-// overflowed dates (Feb 30 → Mar 2) instead of yielding NaN.
-function parseDateParam(param: string | null): Date | null {
-    if (!param || !/^\d{4}-\d{2}-\d{2}$/.test(param)) return null;
-    const d = new Date(param + 'T00:00:00');
-    const [year, month, day] = param.split('-').map(Number);
-    const valid = !Number.isNaN(d.getTime())
-        && d.getFullYear() === year
-        && d.getMonth() === month - 1
-        && d.getDate() === day;
-    return valid ? d : null;
-}
-
 
 interface TocEntry { id: string; label: string; }
 
@@ -273,22 +258,27 @@ export default function Liturgy() {
     const articleHtml = useMemo(() => ({ __html: displayHtml }), [displayHtml]);
     // Where each reading's player goes: an element put after its heading in the text.
     const [audioSlots, setAudioSlots] = useState<{ part: string; label: string; slot: HTMLElement }[]>([]);
+    // And the way into praying with the Gospel, after its last line.
+    const [praySlot, setPraySlot] = useState<HTMLElement | null>(null);
     useLayoutEffect(() => {
         const article = articleRef.current;
-        const first = article?.querySelector('#leitura-i');
+        const gospel = article ? findGospelHeading(article) : undefined;
         const found = READING_AUDIO.flatMap(([part, label]) => {
-            // Palm Sunday's procession has a Gospel before the first reading; the recording is of the one after.
-            const heading = part === 'evangelho'
-                ? Array.from(article?.querySelectorAll('[id^="evangelho"]') ?? []).find(
-                    (h) => !first || first.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING)
-                : article?.querySelector(`#${part}`);
+            const heading = part === 'evangelho' ? gospel : article?.querySelector(`#${part}`);
             if (!heading) return [];
             const slot = document.createElement('div');
             heading.after(slot);
             return [{ part, label, slot }];
         });
         setAudioSlots(found);
-        return () => found.forEach(({ slot }) => slot.remove());
+        const ending = gospel && findGospelEnding(gospel);
+        const pray = ending ? document.createElement('div') : null;
+        if (pray) ending!.after(pray);
+        setPraySlot(pray);
+        return () => {
+            found.forEach(({ slot }) => slot.remove());
+            pray?.remove();
+        };
     }, [articleHtml, loading]);
 
     // Hands-free scrolling through the readings.
@@ -631,6 +621,23 @@ export default function Liturgy() {
                                     // shortcut: switching mode rebuilds the text, so a reading being played is stopped, not carried over.
                                     return src && createPortal(<HourAudio src={src} label={label} className="my-3" events={pauseOthers} />, slot, src);
                                 })}
+                                {/* Not in the modes that follow the celebration, where the
+                                    people's answer comes next. */}
+                                {praySlot && massMode === 'leituras' && createPortal(
+                                    <Link
+                                        to={`/liturgia/evangelho?date=${selectedDateStr}`}
+                                        className="pressable pressable-card my-5 surface rounded-3xl px-5 py-4 flex items-center gap-3 [font-family:var(--font-ui)]"
+                                    >
+                                        <span className="flex-1 min-w-0">
+                                            <span className="block text-base font-bold leading-tight">Rezar com este Evangelho</span>
+                                            <span className="block text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-snug">
+                                                Ler devagar, meditar, falar com Deus e ficar em silêncio
+                                            </span>
+                                        </span>
+                                        <ChevronRight size={18} className="shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                                    </Link>,
+                                    praySlot,
+                                )}
                             </article>
 
                             {/* Completion is automatic (reaching the end of the

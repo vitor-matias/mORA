@@ -605,3 +605,46 @@ export function enrichReadingHtml(html: string): string {
     enrichReadingTypography(doc);
     return doc.body.innerHTML;
 }
+
+/** The day's Gospel heading: Palm Sunday's procession has another before the first reading. */
+export function findGospelHeading(root: ParentNode): Element | undefined {
+    const first = root.querySelector('#leitura-i');
+    return Array.from(root.querySelectorAll('[id^="evangelho"]')).find(
+        (h) => !first || first.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+/** The Gospel's closing line ("Palavra da salvação."), from its heading. */
+export function findGospelEnding(heading: Element): Element | undefined {
+    let el = heading.nextElementSibling;
+    while (el && !el.matches('.reading-ending, .reading-section-header')) el = el.nextElementSibling;
+    return el?.matches('.reading-ending') ? el : undefined;
+}
+
+export interface Gospel {
+    reference: string;
+    title: string;
+    /** The proclaimed text, without the commentary the missal prints before it. Sanitized. */
+    html: string;
+}
+
+/** The Gospel alone, out of a day's full missal text; null when it cannot be told apart. */
+export function extractGospel(html: string): Gospel | null {
+    const doc = new DOMParser().parseFromString(enrichReadingHtml(extractReadings(html)), 'text/html');
+    const heading = findGospelHeading(doc);
+    const ending = heading && findGospelEnding(heading);
+    if (!ending) return null;
+
+    const body: Element[] = [];
+    for (let el = heading.nextElementSibling; el && el !== ending; el = el.nextElementSibling) {
+        if (!el.matches('.reading-commentary')) body.push(el);
+    }
+    const source = body.findIndex((el) => el.querySelector('.reading-source'));
+    const text = body.slice(Math.max(0, source));
+    if (text.length === 0) return null;
+    return {
+        // Some Sundays offer a long and a short form; the first is the long one.
+        reference: normalizeLine(heading.querySelector('.reading-ref')?.textContent ?? '').replace(/^–\s*Forma\s+\S+\s*/i, ''),
+        title: normalizeLine(heading.querySelector('.reading-title')?.textContent ?? ''),
+        html: [...text, ending].map((el) => el.outerHTML).join(''),
+    };
+}
