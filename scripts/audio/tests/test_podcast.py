@@ -98,6 +98,8 @@ def test_the_episode_is_named_for_the_day_the_hour_belongs_to():
     assert publish.day_name(both, "2026-02-07", "vesperas") == "Sábado"
     for hour in ("vesperas-i", "completas"):
         assert publish.day_name(both, "2026-02-07", hour) == "Domingo V"
+    blank = {"memories": [{"parts": [part("Laudes", "&nbsp;")]}]}
+    assert publish.day_name(blank, "2026-12-23", "laudes") == "Quarta-feira, 23 de dezembro de 2026"
     assert publish.day_name({"memories": [{"parts": []}]}, "2026-12-23", "noa") == "Quarta-feira, 23 de dezembro de 2026"
 
 
@@ -125,6 +127,10 @@ def test_both_vespers_are_offered_where_the_day_has_two(tmp_path, monkeypatch):
     monkeypatch.setattr(publish, "episode", lambda liturgy, d, hour, *_: made.append(hour) or (_ for _ in ()).throw(ValueError()))
     publish.run(["2026-02-07"], ["vesperas", "completas"], master.load_config(), tmp_path, False)
     assert made == ["vesperas", "vesperas-i", "completas"]
+    for asked in (["vesperas-i"], ["vesperas", "vesperas-i"]):
+        made.clear()
+        publish.run(["2026-02-07"], asked, master.load_config(), tmp_path, False)
+        assert made == asked
     monkeypatch.setattr(publish, "fetch", lambda _: {"memories": []})
     assert len(publish.run(["2026-02-07"], ["vesperas", "completas"], master.load_config(), tmp_path, False)) == 2
 
@@ -353,3 +359,21 @@ def test_the_first_vespers_link_opens_the_first_vespers(monkeypatch):
     monkeypatch.setattr(publish, "citations", lambda *_: [])
     day = {"masses": [{"date": "2027-02-01", "title": "x"}], "memories": [{"parts": []}]}
     assert "?hora=vesperas-i\n" in publish.notes(day, "2027-02-01", "vesperas-i", "https://oremus.pt")
+
+
+def test_the_first_vespers_becomes_an_episode_of_its_own(tmp_path, monkeypatch):
+    def mastered(day, hour, config, public):
+        audio = tmp_path / f"{day}-{hour}.mp3"
+        audio.write_bytes(b"mp3")
+        return audio, [{"title": "Hino", "start": 0, "end": 1}]
+
+    monkeypatch.setattr(publish, "master_hour", mastered)
+    monkeypatch.setattr(publish, "tag", lambda source, output, *_: output.write_bytes(source.read_bytes()))
+    parts = [{"title": title, "verses": [{"order": 1, "text": f"<h6>{heading}</h6>"}]}
+             for title, heading in (("Vésperas", "Sábado"), ("Vésperas I", "Domingo V"))]
+    monkeypatch.setattr(publish, "citations", lambda *_: [])
+    day = {"masses": [{"date": "2026-02-07", "title": "x"}], "memories": [{"parts": parts}]}
+    built = publish.episode(day, "2026-02-07", "vesperas-i", master.load_config(), tmp_path)
+    assert built.findtext("title") == "Vésperas I – Domingo V"
+    assert built.findtext("guid") == "oremus:2026-02-07:vesperas-i"
+    assert "?hora=vesperas-i\n" in built.findtext("description")

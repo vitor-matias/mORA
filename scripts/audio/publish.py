@@ -97,7 +97,7 @@ def day_name(liturgy: dict, day: str, hour: str) -> str:
     for tag, lines in parse(html):
         if tag == "h6":  # a line naming the printed volume may come before the one naming the day
             heading = " ".join("".join(t for line in lines for t, _, _ in line).split())
-            names = [n for n in re.split(r"\s+[–—-]\s+", heading) if not re.match(r"(?i)Semana \S+ (?:do )?Saltério|Vol\.", n)]
+            names = [n for n in re.split(r"\s+[–—-]\s+", heading) if n.strip() and not re.match(r"(?i)Semana \S+ (?:do )?Saltério|Vol\.", n)]
             if names:
                 return " – ".join(names)
     return long_date(day)
@@ -282,13 +282,14 @@ def run(days: list[str], hours: list[str], config: dict, public: Path, upload: b
         except ERRORS as error:
             failures.append(f"{day}: could not fetch ({error})")
             continue
-        wanted = [h for h in hours if h != "vesperas-i"]
-        # It goes wherever Vespers go, so that asking for "vesperas" offers both.
         try:
-            if "vesperas" in wanted and two_vespers(liturgy):
-                wanted.insert(wanted.index("vesperas") + 1, "vesperas-i")
+            both = two_vespers(liturgy)
         except ERRORS:
-            pass  # a day this malformed fails Hour by Hour below
+            both = False  # a day this malformed fails Hour by Hour below
+        wanted = [h for h in hours if both or h != "vesperas-i"]
+        # It goes wherever Vespers go, so that asking for "vesperas" offers both.
+        if both and "vesperas" in wanted and "vesperas-i" not in wanted:
+            wanted.insert(wanted.index("vesperas") + 1, "vesperas-i")
         for hour in wanted:
             try:
                 item = episode(liturgy, day, hour, config, public)

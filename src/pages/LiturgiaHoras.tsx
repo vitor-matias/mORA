@@ -226,7 +226,9 @@ function buildCanonicalHours(rawParts: LiturgyHourPart[]): HourMoment[] {
     // On Saturdays/Sundays the API renames these (e.g. "Vésperas I/II",
     // "Compl. dep. Vésp. II"), so match by prefix rather than exact title.
     // The evening before some solemnities has two: the day's "Vésperas" and the "Vésperas I" of the next.
-    const vesperas = rawParts.filter(p => p.title.startsWith('Vésperas'));
+    // Only that pair is offered, as only it is recorded apart; otherwise the first Vespers listed, as before.
+    const bothVespers = byTitle('Vésperas') && byTitle('Vésperas I');
+    const vesperas = bothVespers ? [byTitle('Vésperas')!, byTitle('Vésperas I')!] : rawParts.filter(p => p.title.startsWith('Vésperas')).slice(0, 1);
     const completas = byPrefix('Completas') || byPrefix('Compl');
 
     const moments: HourMoment[] = [];
@@ -591,6 +593,8 @@ export default function LiturgiaHoras() {
     }, [assembledBase, complement, useComplement, complementDoc]);
 
     const altActive = altOffice !== null;
+    // An assembled office replaces both Vespers with its own, so there is nothing to switch between.
+    const switchSubs = activeHour === 'vesperas' && altActive && (assembled?.sections.length ?? 0) > 0 ? [] : subHours;
     // The recording reads the day's office, so it is hidden where the page shows other text: the assembled
     // hours of a saint's or the Defuntos' office (and while they load), and the Defuntos' Sunday Completas once it is shown.
     // An hour with no alternative text (none, or no sections) shows the day's office, so its recording fits.
@@ -797,9 +801,9 @@ export default function LiturgiaHoras() {
                                             <moment.icon size={16} strokeWidth={activeHour === moment.id ? 2.4 : 2} aria-hidden="true" className="shrink-0" />
                                             <span>{moment.label}</span>
                                         </button>
-                                        {moment.id === activeHour && subHours.length > 0 && (
+                                        {moment.id === activeHour && switchSubs.length > 0 && (
                                             <div className="ml-7 mt-0.5 flex flex-col gap-0.5">
-                                                {subHours.map(sub => (
+                                                {switchSubs.map(sub => (
                                                     <button
                                                         key={sub}
                                                         onClick={() => selectSubHour(sub)}
@@ -868,9 +872,9 @@ export default function LiturgiaHoras() {
                             </div>
 
                             {/* Mobile: sub-hour selector for Hora Intermédia, and for two Vespers */}
-                            {subHours.length > 0 && (
+                            {switchSubs.length > 0 && (
                                 <div className="lg:hidden flex gap-2 shrink-0">
-                                    {subHours.map(sub => (
+                                    {switchSubs.map(sub => (
                                         <button
                                             key={sub}
                                             onClick={() => selectSubHour(sub)}
