@@ -114,7 +114,7 @@ def hour_name(liturgy: dict, hour: str) -> str:
 
 
 # The Hour as the app opens it from a link, whose routes come after "#/" (the "hora" a reminder opens, in pages/LiturgiaHoras.tsx).
-APP_HOURS = {"leitura": "oficio", "tercia": "intermedia", "sexta": "intermedia", "noa": "intermedia", "vesperas-i": "vesperas"}
+APP_HOURS = {"leitura": "oficio", "tercia": "intermedia", "sexta": "intermedia", "noa": "intermedia"}
 
 
 def notes(liturgy: dict, day: str, hour: str, link: str) -> str:

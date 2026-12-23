@@ -26,6 +26,11 @@ export const CANONICAL_HOURS: CanonicalHour[] = [
     { id: 'completas', label: 'Completas', defaultTime: '21:30' },
 ];
 
+/** The `hora` of a link: "vesperas-i" (a podcast episode's) is Vésperas with the next day's first ones chosen. */
+export function parseHourParam(param: string | null): { hour: string | null; subHour: string | null } {
+    return param === 'vesperas-i' ? { hour: 'vesperas', subHour: 'Vésperas I' } : { hour: param, subHour: null };
+}
+
 /**
  * The day whose office the user most likely wants right now. Until 02:00 the
  * hour on offer is still Completas (see getHourForTime), and that is the

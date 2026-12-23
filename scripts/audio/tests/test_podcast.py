@@ -347,3 +347,9 @@ def test_the_first_vespers_sounds_and_is_dated_like_vespers():
     assert (first["bell"], first["intro"], first["outro"]) == (own["bell"], own["intro"], own["outro"])
     [kept] = publish.published_items(publish.feed([item("2027-02-01", "vesperas-i")], config))
     assert kept.findtext("pubDate").startswith("Mon, 01 Feb 2027 18:00")
+
+
+def test_the_first_vespers_link_opens_the_first_vespers(monkeypatch):
+    monkeypatch.setattr(publish, "citations", lambda *_: [])
+    day = {"masses": [{"date": "2027-02-01", "title": "x"}], "memories": [{"parts": []}]}
+    assert "?hora=vesperas-i\n" in publish.notes(day, "2027-02-01", "vesperas-i", "https://oremus.pt")

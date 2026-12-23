@@ -10,7 +10,7 @@ import { AutoScrollButton, AutoScrollSpeedRow, AutoScrollFab } from "@/component
 import { useAutoScroll } from "@/lib/useAutoScroll";
 import { useDayRollover } from "@/lib/useDayRollover";
 import { lenis } from "@/lib/smoothScroll";
-import { getDefaultHoursDate, getHourForTime } from "@/lib/hours";
+import { getDefaultHoursDate, getHourForTime, parseHourParam } from "@/lib/hours";
 import { formatISODate } from "@/lib/format";
 import { DateNav } from "@/components/DateNav";
 import { loadProprio, loadComum } from "@/lib/breviary/data";
@@ -345,15 +345,16 @@ export default function LiturgiaHoras() {
     // same Hour, replaces whatever the user picked since (adjusting state
     // while rendering, per the React docs).
     const [searchParams] = useSearchParams();
-    const hourParam = searchParams.get('hora');
+    const linked = parseHourParam(searchParams.get('hora'));
     const tapKey = searchParams.toString();
+    const [userActiveSubHour, setUserActiveSubHour] = useState<string | null>(linked.subHour);
     const [seenTapKey, setSeenTapKey] = useState(tapKey);
-    const [userActiveHour, setUserActiveHour] = useState<string | null>(hourParam);
+    const [userActiveHour, setUserActiveHour] = useState<string | null>(linked.hour);
     if (tapKey !== seenTapKey) {
         setSeenTapKey(tapKey);
-        setUserActiveHour(hourParam);
+        setUserActiveHour(linked.hour);
+        setUserActiveSubHour(linked.subHour);
     }
-    const [userActiveSubHour, setUserActiveSubHour] = useState<string | null>(null);
     const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set([]));
 
     const { streaks, incrementStreak } = useAppStore();
