@@ -37,7 +37,9 @@ export default defineConfig(({ command, mode }) => {
         injectManifest: {
           // woff2: the self-hosted fonts, or an office read offline falls
           // back to Georgia and the interface to the system sans.
-          globPatterns: ['**/*.{js,css,html,woff2}', 'lh/*.json'],
+          // assets/*.mp3: the bell that ends a silence (the recordings of the
+          // prayers are not in assets/, and stay out).
+          globPatterns: ['**/*.{js,css,html,woff2}', 'lh/*.json', 'assets/*.mp3'],
         },
         manifest: {
           name: 'Oremus — Oração diária',

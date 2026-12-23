@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAppStore, SCROLL_LEVELS, scrollLevelIndex, scrollSpeedAt } from '@/store/app';
 import { lenis } from '@/lib/smoothScroll';
+import { useWakeLock } from '@/lib/useWakeLock';
 
 /** Quiet time after the gesture (and its momentum) before auto-scroll resumes. */
 const SETTLE_MS = 200;
@@ -168,56 +169,8 @@ export function useAutoScroll(contentKey: unknown): AutoScroll {
         };
     }, [isScrolling, stop, endManual]);
 
-    // Keep the screen awake while autoscrolling — otherwise the phone dims
-    // and locks mid-reading. The browser releases the lock whenever the tab
-    // is hidden, so re-acquire it when the page becomes visible again.
-    useEffect(() => {
-        if (!isScrolling || !('wakeLock' in navigator)) return;
-        let sentinel: WakeLockSentinel | null = null;
-        let cancelled = false;
-
-        const acquire = async () => {
-            try {
-                const lock = await navigator.wakeLock.request('screen');
-                if (cancelled) {
-                    lock.release().catch(() => {});
-                    return;
-                }
-                // A concurrent acquire may have won the race — release the
-                // older lock so it can't linger unreleased.
-                if (sentinel && sentinel !== lock && !sentinel.released) {
-                    sentinel.release().catch(() => {});
-                }
-                sentinel = lock;
-                // The platform can revoke the lock while we're still visible
-                // (e.g. battery saver kicks in); try once to get it back.
-                // Hidden-tab revocations re-acquire via visibilitychange.
-                // Only the *tracked* lock re-acquires — releasing a superseded
-                // lock firing this handler must not start a request loop.
-                lock.addEventListener('release', () => {
-                    if (!cancelled && sentinel === lock && document.visibilityState === 'visible') {
-                        sentinel = null;
-                        acquire();
-                    }
-                });
-            } catch {
-                // Denied (e.g. battery saver) — autoscroll still works,
-                // the screen just won't be kept on.
-            }
-        };
-
-        const onVisibilityChange = () => {
-            if (document.visibilityState === 'visible') acquire();
-        };
-
-        acquire();
-        document.addEventListener('visibilitychange', onVisibilityChange);
-        return () => {
-            cancelled = true;
-            document.removeEventListener('visibilitychange', onVisibilityChange);
-            sentinel?.release().catch(() => {});
-        };
-    }, [isScrolling]);
+    // Otherwise the phone dims and locks mid-reading.
+    useWakeLock(isScrolling);
 
     // Track whether the page is scrolled to (or has) no further content, so
     // the start button can be disabled when there is nowhere to go.
