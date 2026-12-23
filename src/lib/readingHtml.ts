@@ -25,8 +25,12 @@ const SECTION_LABEL_RE = /^(LEITURA\s+(IV|I{1,3})|SALMO RESPONSORIAL|SEQU[EÊ]NC
 const SEQUENCE_RE = /^SEQU[EÊ]NCIA\b/i;
 // Lines that close a reading ("Palavra do Senhor.", "Palavra da salvação.").
 const ENDING_RE = /^Palavra (do Senhor|da salvação|do Evangelho)/i;
+// The same with nothing after it. Away from the end of a paragraph the whole line
+// has to match: a prophet's text can open with the same words.
+const ENDING_LINE_RE = /^Palavra (do Senhor|da salvação|do Evangelho)\.?$/i;
 // First line of a reading body paragraph — the scripture source attribution.
-const SOURCE_RE = /^(Leitura (do|da|de|aos|ao)|Do Livro|Da Carta|Do Profeta|Dos Actos|Do Apocalipse|Da Primeira|Da Segunda|Da Terceira|Evangelho de Nosso Senhor)/i;
+// The Easter Vigil prints the sign of the cross made there as a "+" before it.
+const SOURCE_RE = /^(?:\+\s*)?(Leitura (do|da|de|aos|ao)|Do Livro|Da Carta|Do Profeta|Dos Actos|Do Apocalipse|Da Primeira|Da Segunda|Da Terceira|Evangelho de Nosso Senhor)/i;
 
 // ── Responsorial-psalm refrain block ────────────────────────────────────
 // "Refrão: … Repete-se", optionally followed by "Ou:" alternatives, all
@@ -233,20 +237,34 @@ function enrichReadingTypography(doc: Document): void {
         for (let i = nodes.length - 1; i >= 0; i--) {
             if (nodes[i].nodeName === 'BR') { lastBrIdx = i; break; }
         }
-        if (lastBrIdx === -1) return;
+        if (lastBrIdx === -1) {
+            // The Easter Vigil gives the closing line a paragraph of its own.
+            if (ENDING_LINE_RE.test(normalizeLine(p.textContent ?? ''))) p.className = 'reading-ending';
+            return;
+        }
 
-        const afterNodes = nodes.slice(lastBrIdx + 1);
-        const endingNode = afterNodes.find(
-            (n) => n.nodeType === Node.TEXT_NODE && ENDING_RE.test(n.textContent?.trim() ?? '')
-        );
-        if (!endingNode) return;
+        // Usually the last line; Easter Sunday runs rubrics on after it.
+        const endingIdx = nodes.map((n, i) => {
+            if (n.nodeType !== Node.TEXT_NODE) return false;
+            const line = n.textContent?.trim() ?? '';
+            if (i > lastBrIdx) return ENDING_RE.test(line);
+            return nodes[i - 1]?.nodeName === 'BR' && nodes[i + 1].nodeName === 'BR' && ENDING_LINE_RE.test(line);
+        }).lastIndexOf(true);
+        if (endingIdx === -1) return;
+        const endingNode = nodes[endingIdx];
 
-        p.removeChild(nodes[lastBrIdx]);
+        p.removeChild(nodes[endingIdx > lastBrIdx ? lastBrIdx : endingIdx - 1]);
         p.removeChild(endingNode);
 
         const endingP = doc.createElement('p');
         endingP.className = 'reading-ending';
         endingP.textContent = (endingNode.textContent ?? '').trim();
+        if (endingIdx < lastBrIdx) {
+            const rubrics = doc.createElement('p');
+            nodes[endingIdx + 1].remove(); // the <br> that closed the line
+            rubrics.append(...nodes.slice(endingIdx + 2));
+            p.after(rubrics);
+        }
         p.after(endingP);
     });
 
@@ -638,7 +656,7 @@ export function extractGospel(html: string): Gospel | null {
     for (let el = heading.nextElementSibling; el && el !== ending; el = el.nextElementSibling) {
         if (!el.matches('.reading-commentary')) body.push(el);
     }
-    const source = body.findIndex((el) => el.querySelector('.reading-source'));
+    const source = body.findIndex((el) => SOURCE_RE.test(normalizeLine(el.textContent ?? '')));
     const text = body.slice(Math.max(0, source));
     if (text.length === 0) return null;
     return {

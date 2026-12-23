@@ -30,10 +30,17 @@ const SILENCES = [2, 5, 10];
  */
 export default function Evangelho() {
     const [searchParams] = useSearchParams();
-    const [date] = useState(() => formatISODate(parseDateParam(searchParams.get('date')) ?? getDefaultMassDate()));
+    const dateParam = searchParams.get('date');
+    // Another day in the address is another prayer, from its first step.
+    return <DayGospel key={dateParam} dateParam={dateParam} />;
+}
+
+function DayGospel({ dateParam }: { dateParam: string | null }) {
+    // Settled once: midnight must not change the Gospel under someone praying.
+    const [date] = useState(() => formatISODate(parseDateParam(dateParam) ?? getDefaultMassDate()));
     const backTo = `/liturgia?date=${date}`;
 
-    // undefined: loading; null: the day has none to show.
+    // undefined: loading; null: the day has no Mass, or its Gospel cannot be told apart.
     const [gospel, setGospel] = useState<Gospel | null | undefined>(undefined);
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
@@ -51,7 +58,7 @@ export default function Evangelho() {
             <PageHeader title="Rezar o Evangelho" subtitle={gospel?.reference} backTo={backTo} />
             {gospel ? <GospelPrayer gospel={gospel} backTo={backTo} /> : (
                 <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6 text-center text-sm text-zinc-600 dark:text-zinc-400">
-                    {gospel === null ? <p role="status">Não há Evangelho disponível para este dia.</p>
+                    {gospel === null ? <p role="status">Não foi possível encontrar o Evangelho deste dia.</p>
                         : !failed ? <p role="status">A abrir o Evangelho…</p> : (
                         <>
                             <p role="alert">Não foi possível abrir o Evangelho deste dia. Verifica a tua ligação à internet.</p>
@@ -219,7 +226,7 @@ function Silence() {
             // Back from a locked phone long after the end, a bell would only startle.
             if (ms > -5000) {
                 haptic('complete');
-                bell.current?.ring();
+                bell.current?.ring(endsAt + 5000);
             }
         }, 1000);
         return () => window.clearInterval(timer);

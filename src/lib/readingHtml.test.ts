@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { enrichReadingHtml, extractGospel, extractReadings, parseRefrainBlock } from './readingHtml';
+import { enrichReadingHtml, extractGospel, extractReadings, findGospelHeading, parseRefrainBlock } from './readingHtml';
 
 // Every fixture below is upstream markup, copied verbatim from the liturgy
 // API for the date named. The API varies the shape day to day, and each of
@@ -669,6 +669,34 @@ describe('extractGospel', () => {
     it('is the Gospel after the first reading, not the one of the procession of palms', () => {
         const html = gospel('Mt 21, 1-11', 'Hossana.') + reading + gospel('Mt 26, 14 – 27, 66', 'Paixão.');
         expect(extractGospel(html)?.reference).toBe('Mt 26, 14 – 27, 66');
+        // The Missa page looks for it in the whole text, procession included.
+        expect(findGospelHeading(render(html))?.textContent).toContain('Mt 26, 14 – 27, 66');
+    });
+
+    it('takes a closing line in a paragraph of its own (2026-04-04)', () => {
+        const html = reading + gospel('Mt 28, 1-10', 'Lá Me verão».').replace('<br />\nPalavra da salvação.', '</p>\n<p>Palavra da salvação.');
+        expect(extractGospel(html)?.html).toMatch(/Lá Me verão».*<p class="reading-ending">Palavra da salvação\.<\/p>$/s);
+    });
+
+    it('leaves out the title the Easter Vigil prints apart (2026-04-04)', () => {
+        const html = reading + '<p><strong>EVANGELHO</strong> Mt 28, 1-10</p>\n<p>«Ressuscitou»</p>\n<p><i>A Ressurreição de Jesus, facto histórico.</i></p>\n'
+            + '<p>+ Evangelho de Nosso Senhor Jesus Cristo segundo São Mateus</p>\n<p>Depois do sábado.</p>\n<p>Palavra da salvação.</p>';
+        const text = new DOMParser().parseFromString(extractGospel(html)!.html, 'text/html').body.textContent!;
+        expect(text).toMatch(/^\+ Evangelho de Nosso Senhor/);
+    });
+
+    it('ends at the closing line when rubrics run on after it (2026-04-05)', () => {
+        const html = reading + gospel('Jo 20, 1-9', 'Viu e acreditou.')
+            .replace('Palavra da salvação.', 'Palavra da salvação.<br />\nEm vez deste Evangelho, pode ler-se o da Vigília.<br />\nNas Missas vespertinas, Lc 24, 13-35.');
+        expect(extractGospel(html)?.html).toMatch(/<p class="reading-ending">Palavra da salvação\.<\/p>$/);
+        // The rubrics stay on the Missa page, after it.
+        expect(render(html).querySelector('#evangelho ~ .reading-ending')?.nextElementSibling?.textContent?.trim())
+            .toMatch(/^Em vez deste Evangelho[\s\S]*Lc 24, 13-35\.$/);
+    });
+
+    it('does not take a text that opens with the same words for a closing line', () => {
+        const doc = render('<p>Palavra do Senhor que foi dirigida a Jeremias.</p>');
+        expect(doc.querySelector('.reading-ending')).toBeNull();
     });
 
     it('is the long form where there are two, named by its reference alone', () => {

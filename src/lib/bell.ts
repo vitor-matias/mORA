@@ -4,9 +4,10 @@ import bellUrl from '../../scripts/audio/assets/bell-completas.mp3';
 /**
  * A bell to ring later, without a tap: iOS lets sound out only from an audio
  * context opened during one, so call this from the tap that starts the wait.
+ * It does not ring after `until`, if the sound was that slow to arrive.
  * Web Audio rather than an <audio>, so an iPhone switched to silent stays silent.
  */
-export function prepareBell(): { ring: () => void; close: () => void } {
+export function prepareBell(): { ring: (until: number) => void; close: () => void } {
     if (typeof AudioContext === 'undefined') return { ring: () => {}, close: () => {} };
     const context = new AudioContext();
     context.resume().catch(() => {});
@@ -17,9 +18,10 @@ export function prepareBell(): { ring: () => void; close: () => void } {
     // Without the bell the silence still ends on screen.
     sound.catch(() => {});
     return {
-        ring: () => {
+        ring: (until) => {
             sound.then(async (buffer) => {
                 await context.resume();
+                if (Date.now() > until) return context.close();
                 const source = context.createBufferSource();
                 source.buffer = buffer;
                 source.connect(context.destination);
