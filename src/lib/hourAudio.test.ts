@@ -14,6 +14,11 @@ describe('hourAudioUrl', () => {
         expect(hourAudioUrl(base, '2026-12-05', 'missa', 'leitura-i')).toBe('https://audio.example/audio/hours/2026-12-05-missa-leitura-i.mp3');
     });
 
+    it('names the first Vespers of the next day apart from the day\'s own', () => {
+        expect(hourAudioUrl(base, '2026-02-07', 'vesperas', 'Vésperas I')).toBe('https://audio.example/audio/hours/2026-02-07-vesperas-i.mp3');
+        expect(hourAudioUrl(base, '2026-02-07', 'vesperas', 'Vésperas')).toBe('https://audio.example/audio/hours/2026-02-07-vesperas.mp3');
+    });
+
     it('names the Office of Readings leitura', () => {
         expect(hourAudioUrl(base, '2026-12-05', 'oficio', null)).toBe('https://audio.example/audio/hours/2026-12-05-leitura.mp3');
     });

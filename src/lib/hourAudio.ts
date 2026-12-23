@@ -10,7 +10,9 @@ export function hourAudioUrl(
     subHour: string | null,
 ): string | null {
     const host = base?.trim();
-    const name = hour === 'laudes' || hour === 'vesperas' || hour === 'completas' ? hour
+    // A subHour of Vésperas is only given on the evenings that offer the day's own and the next day's first.
+    const name = hour === 'vesperas' && subHour === 'Vésperas I' ? 'vesperas-i'
+        : hour === 'laudes' || hour === 'vesperas' || hour === 'completas' ? hour
         : hour === 'missa' ? subHour && `missa-${subHour}`
         : hour === 'oficio' ? 'leitura'
         : hour === 'intermedia' ? ({ 'Tércia': 'tercia', 'Sexta': 'sexta', 'Noa': 'noa' } as Record<string, string>)[subHour ?? ''] ?? null

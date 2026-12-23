@@ -32,6 +32,8 @@ HOURS = {
     "sexta": (("Sexta",),),
     "noa": (("Noa",),),
     "vesperas": (("Vésperas", "Vésperas I", "Vésperas II"),),
+    # Only on the evenings that have both: "vesperas" is then the day's own, and this the next day's first Vespers.
+    "vesperas-i": (("Vésperas I",),),
     # On Sundays and solemnities the feed names it after the Vespers it follows.
     "completas": (("Completas", "Compl. dep. Vésp. I", "Compl. dep. Vésp. II"),),
     "missa": (),  # not an Hour: the readings of the Mass, one file per reading
@@ -444,7 +446,14 @@ def mass_parts(html: str) -> dict[str, list[tuple[str, str]]]:
 
 def recordings(day: dict, date: str, hour: str) -> list[dict]:
     """The files to make for one entry of HOURS: one per Hour, but one per reading for the Mass."""
+    if hour == "vesperas-i" and not two_vespers(day):
+        return []
     return mass(day, date) if hour == "missa" else [build(day, date, hour)]
+
+
+def two_vespers(day: dict) -> bool:
+    """Whether the feed offers both the day's Vespers and the first Vespers of the next."""
+    return {"Vésperas", "Vésperas I"} <= {p["title"] for p in day["memories"][0]["parts"]}
 
 
 def confirmed_masses(day: dict, date: str) -> list:

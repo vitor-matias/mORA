@@ -9,6 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import from_liturgy
 import master  # noqa: E402
 import publish  # noqa: E402
 import r2  # noqa: E402
@@ -74,6 +75,58 @@ def test_citations_leave_out_alternatives_and_texts():
     liturgy = {"memories": [{"parts": [{"title": "Sexta", "verses": [{"order": 1, "text": html}]}]}]}
     assert publish.citations(liturgy, "sexta") == ["Salmo 94 (95)", "Cântico Is 2, 1-4", "Leitura breve: Jr 23, 6",
                                                      "Primeira leitura: Do Livro de Isaías 30, 27-33"]
+
+
+def test_the_episode_is_named_for_the_day_the_hour_belongs_to():
+    def part(title, heading):
+        return {"title": title, "verses": [{"order": 1, "text": f"<h6>{heading}</h6>"}]}
+
+    liturgy = {"memories": [{"parts": [
+        part("Laudes", "Sábado, 2.º dia dentro da Oitava do Natal – Semana IV do Saltério – Santo Estêvão (Festa)"),
+        part("Sexta", "Sexta-feira, 2.º dia dentro da Oitava do Natal"),
+        part("Vésperas I", "Domingo da Semana I do Advento (Ano B) – Semana I do Saltério – Vol. I da LH")]}]}
+    saturday = "Sábado, 2.º dia dentro da Oitava do Natal – Santo Estêvão (Festa)"
+    assert publish.day_name(liturgy, "2026-12-26", "sexta") == saturday
+    for hour in ("vesperas", "completas"):
+        assert publish.day_name(liturgy, "2026-12-26", hour) == "Domingo da Semana I do Advento (Ano B)"
+    sunday = {"memories": [{"parts": [part("Laudes", "Domingo I do Advento — Semana I do Saltério")]}]}
+    assert publish.day_name(sunday, "2026-11-29", "laudes") == "Domingo I do Advento"
+    volume = {"memories": [{"parts": [{"title": "Laudes", "verses": [{"order": 1, "text":
+        "<h6>Vol. III da Liturgia das Horas</h6><h6>Segunda-feira da Semana XII do Tempo Comum – Semana IV Saltério</h6>"}]}]}]}
+    assert publish.day_name(volume, "2026-06-22", "laudes") == "Segunda-feira da Semana XII do Tempo Comum"
+    both = {"memories": [{"parts": [part("Vésperas", "Sábado"), part("Vésperas I", "Domingo V"), part("Compl. dep. Vésp. I", "")]}]}
+    assert publish.day_name(both, "2026-02-07", "vesperas") == "Sábado"
+    for hour in ("vesperas-i", "completas"):
+        assert publish.day_name(both, "2026-02-07", hour) == "Domingo V"
+    assert publish.day_name({"memories": [{"parts": []}]}, "2026-12-23", "noa") == "Quarta-feira, 23 de dezembro de 2026"
+
+
+def test_the_episode_says_which_vespers_and_compline():
+    def named(*parts, hour):
+        return publish.hour_name({"memories": [{"parts": [{"title": t} for t in parts]}]}, hour)
+
+    assert named("Vésperas", hour="vesperas") == "Vésperas"
+    assert named("Vésperas I", hour="vesperas") == "Vésperas I"
+    assert named("Vésperas II", hour="vesperas") == "Vésperas II"
+    assert named("Completas", hour="completas") == "Completas"
+    assert named("Compl. dep. Vésp. I", hour="completas") == "Completas depois de Vésperas I"
+    assert named("Compl. dep. Vésp. II", hour="completas") == "Completas depois de Vésperas II"
+
+
+def test_both_vespers_are_offered_where_the_day_has_two(tmp_path, monkeypatch):
+    def day(*titles):
+        return {"memories": [{"parts": [{"title": t, "verses": []} for t in titles]}]}
+
+    assert from_liturgy.recordings(day("Vésperas I"), "2026-12-19", "vesperas-i") == []
+    assert publish.two_vespers(day("Vésperas", "Vésperas I")) and not publish.two_vespers(day("Vésperas I"))
+    made = []
+    monkeypatch.setattr(publish, "fetch", lambda _: day("Vésperas", "Vésperas I"))
+    monkeypatch.setattr(publish, "current_feed", lambda *_: None)
+    monkeypatch.setattr(publish, "episode", lambda liturgy, d, hour, *_: made.append(hour) or (_ for _ in ()).throw(ValueError()))
+    publish.run(["2026-02-07"], ["vesperas", "completas"], master.load_config(), tmp_path, False)
+    assert made == ["vesperas", "vesperas-i", "completas"]
+    monkeypatch.setattr(publish, "fetch", lambda _: {"memories": []})
+    assert len(publish.run(["2026-02-07"], ["vesperas", "completas"], master.load_config(), tmp_path, False)) == 2
 
 
 def item(day, hour="laudes", title="t"):
@@ -286,3 +339,11 @@ def test_each_hour_is_published_at_its_time():
     # An episode published at midnight before the times changed is dated again.
     old = publish.published_items(publish.feed([item("2026-12-15", "completas")], config))[0]
     assert old.findtext("pubDate") == "Tue, 15 Dec 2026 21:00:06 +0000"
+
+
+def test_the_first_vespers_sounds_and_is_dated_like_vespers():
+    config = master.load_config()
+    first, own = (master.for_hour(config, "2027-02-01", hour) for hour in ("vesperas-i", "vesperas"))
+    assert (first["bell"], first["intro"], first["outro"]) == (own["bell"], own["intro"], own["outro"])
+    [kept] = publish.published_items(publish.feed([item("2027-02-01", "vesperas-i")], config))
+    assert kept.findtext("pubDate").startswith("Mon, 01 Feb 2027 18:00")

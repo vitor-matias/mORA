@@ -40,7 +40,7 @@ TITLES = {
 READINGS = ("Leitura breve", "Primeira leitura", "Segunda leitura")
 # How long the room rings after the last word when no music closes the Hour.
 TAIL = 2.5
-EVENING = ("vesperas", "completas")
+EVENING = ("vesperas", "vesperas-i", "completas")
 
 
 def easter(year: int) -> date:
