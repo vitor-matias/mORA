@@ -21,11 +21,13 @@ chapel:
 # The organ: only the Hours named here, and never in Advent, Lent, the Triduum or on All Souls' Day (master.season).
 # It is heard before the first word and after the last, not under them.
 intro:
-  bed: {laudes: assets/intro-laudes.mp3, vesperas: assets/intro-vesperas.mp3}
+  bed: {laudes: assets/intro-laudes.mp3, vesperas: assets/intro-vesperas.mp3,
+        vesperas-i: assets/intro-vesperas.mp3}
   alone: 8.5               # seconds before the voice comes in
   under: 1.5               # seconds it goes on under the voice: the last note dying away
 outro:
-  bed: {laudes: assets/outro-laudes.mp3, vesperas: assets/outro-vesperas.mp3}  # they begin with 2 s of silence
+  bed: {laudes: assets/outro-laudes.mp3, vesperas: assets/outro-vesperas.mp3,
+        vesperas-i: assets/outro-vesperas.mp3}  # they begin with 2 s of silence
   alone: 12
   under: 0
 bed:
@@ -37,7 +39,7 @@ bed:
 bell:                      # each Hour its own, struck once
   sound: {leitura: assets/bell-leitura.mp3, laudes: assets/bell-laudes.mp3, tercia: assets/bell-tercia.mp3,
           sexta: assets/bell-sexta.mp3, noa: assets/bell-noa.mp3, vesperas: assets/bell-vesperas.mp3,
-          completas: assets/bell-completas.mp3}
+          completas: assets/bell-completas.mp3, vesperas-i: assets/bell-vesperas.mp3}
   toll: assets/bell-toll.mp3  # All Souls' Day: this, once, in place of the Hour's bell
   before: [Primeira leitura, Leitura breve, Cântico evangélico]
   level_db: -10            # next to the voice
@@ -71,10 +73,10 @@ show:
   cover: assets/cover.jpg  # square, 1400 to 3000 px
   covers: {leitura: assets/cover-leitura.jpg, laudes: assets/cover-laudes.jpg, tercia: assets/cover-tercia.jpg,
            sexta: assets/cover-sexta.jpg, noa: assets/cover-noa.jpg, vesperas: assets/cover-vesperas.jpg,
-           completas: assets/cover-completas.jpg}  # each Hour's own, on its episodes
+           completas: assets/cover-completas.jpg, vesperas-i: assets/cover-vesperas.jpg}  # each Hour's own, on its episodes
   keep_days: 30            # how far back the feed goes
   feed: https://oremus.pt/feed.xml  # served by workers/site, which shows an episode only from its time
   # The whole feed is still public at audio/podcast/feed.xml in the bucket (publish.py reads it from there), and
   # shows each Hour once it is uploaded: subscribe to the address above, never that one.
   # When each Hour is published, in Lisbon. Quoted: YAML would read 07:00 as a number.
-  times: {laudes: "06:00", leitura: "06:01", tercia: "09:00", sexta: "12:00", noa: "15:00", vesperas: "18:00", completas: "21:00"}
+  times: {laudes: "06:00", leitura: "06:01", tercia: "09:00", sexta: "12:00", noa: "15:00", vesperas: "18:00", vesperas-i: "18:00", completas: "21:00"}

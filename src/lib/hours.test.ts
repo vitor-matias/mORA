@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatISODate } from './format';
-import { getDefaultHoursDate, getHourForTime } from './hours';
+import { getDefaultHoursDate, getHourForTime, parseHourParam } from './hours';
 
 describe('getDefaultHoursDate', () => {
     // Saturday night's Completas belongs to Saturday, even at 00:30 on Sunday.
@@ -17,5 +17,12 @@ describe('getDefaultHoursDate', () => {
 
     it('crosses a month boundary', () => {
         expect(formatISODate(getDefaultHoursDate(new Date(2026, 11, 1, 1, 0)))).toBe('2026-11-30');
+    });
+});
+
+describe('parseHourParam', () => {
+    it('reads the first Vespers as Vespers with that choice', () => {
+        expect(parseHourParam('vesperas-i')).toEqual({ hour: 'vesperas', subHour: 'Vésperas I' });
+        expect(parseHourParam('laudes')).toEqual({ hour: 'laudes', subHour: null });
     });
 });

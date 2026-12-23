@@ -23,7 +23,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import r2
-from from_liturgy import HOURS, confirmed_masses, fetch, parse, rubric, spoken, write_json
+from from_liturgy import HOURS, confirmed_masses, fetch, parse, rubric, spoken, two_vespers, write_json
 from generate_audio import REPO_ROOT
 from master import CONFIG, ERRORS, asset, download, ffmpeg, load_config, master_hour
 
@@ -36,9 +36,11 @@ CHAPTERS_TYPE = "application/json+chapters"
 LISBON = ZoneInfo("Europe/Lisbon")
 # In the order they are prayed, which is the order they are listed in.
 NAMES = {"leitura": "Ofício de Leitura", "laudes": "Laudes", "tercia": "Tércia", "sexta": "Sexta", "noa": "Noa",
-         "vesperas": "Vésperas", "completas": "Completas"}
+         "vesperas": "Vésperas", "completas": "Completas",
+         "vesperas-i": "Vésperas I"}  # last, so that adding it moved no published date
 GOSPEL_CANTICLES = {"laudes": "Benedictus (Lc 1, 68-79)", "vesperas": "Magnificat (Lc 1, 46-55)",
-                    "completas": "Nunc dimittis (Lc 2, 29-32)"}
+                    "completas": "Nunc dimittis (Lc 2, 29-32)",
+                    "vesperas-i": "Magnificat (Lc 1, 46-55)"}
 WEEKDAYS = ("Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo")
 MONTHS = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
           "novembro", "dezembro")
@@ -82,6 +84,35 @@ def citations(liturgy: dict, hour: str) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def day_name(liturgy: dict, day: str, hour: str) -> str:
+    """"Quarta-feira da Semana IV do Advento", as the feed heads the Hour; the date where it has no heading."""
+    parts = {p["title"]: p for p in liturgy["memories"][0]["parts"]}
+    # Evening Hours may belong to the next day. The others are headed like Laudes, which the feed gets right:
+    # it has headed a Saturday's Sexta "Sexta-feira". Compline's own heading is vague or missing.
+    if hour == "completas" and hour_name(liturgy, hour).endswith("Vésperas I"):
+        hour = "vesperas-i" if two_vespers(liturgy) else hour
+    titles = HOURS["vesperas" if hour == "completas" else hour][0] if hour in ("vesperas", "vesperas-i", "completas") else ("Laudes",)
+    part = next((parts[t] for t in titles if t in parts), {"verses": []})
+    html = "".join(v["text"] for v in sorted(part["verses"], key=lambda v: v["order"] or 0))
+    for tag, lines in parse(html):
+        if tag == "h6":  # a line naming the printed volume may come before the one naming the day
+            heading = " ".join("".join(t for line in lines for t, _, _ in line).split())
+            names = [n for n in re.split(r"\s+[–—-]\s+", heading) if n.strip() and not re.match(r"(?i)Semana \S+ (?:do )?Saltério|Vol\.", n)]
+            if names:
+                return " – ".join(names)
+    return long_date(day)
+
+
+def hour_name(liturgy: dict, hour: str) -> str:
+    """The Hour's name, saying which Vespers, or which Compline, where the feed tells them apart."""
+    if hour in ("vesperas", "completas"):
+        parts = {p["title"] for p in liturgy["memories"][0]["parts"]}
+        title = next((t for t in HOURS[hour][0] if t in parts), "")  # the one that is recorded
+        if title.endswith((" I", " II")):
+            return title.replace("Compl. dep. Vésp.", "Completas depois de Vésperas")
+    return NAMES[hour]
+
+
 # The Hour as the app opens it from a link, whose routes come after "#/" (the "hora" a reminder opens, in pages/LiturgiaHoras.tsx).
 APP_HOURS = {"leitura": "oficio", "tercia": "intermedia", "sexta": "intermedia", "noa": "intermedia"}
 
@@ -90,7 +121,7 @@ def notes(liturgy: dict, day: str, hour: str, link: str) -> str:
     # The feed's title can end with the date, which the first line already gives.
     celebration = re.sub(r"\s*\(\d+ de \w+\)$", "", confirmed_masses(liturgy, day)[0]["title"].strip())
     app = f"{link.rstrip('/')}/#/liturgia-horas?hora={APP_HOURS.get(hour, hour)}"
-    return "\n".join([f"{NAMES[hour]} – {long_date(day)}", celebration,
+    return "\n".join([f"{hour_name(liturgy, hour)} – {long_date(day)}", celebration,
                       "", "Nesta Hora:", *citations(liturgy, hour), "", f"Para rezar com o texto, na aplicação Oremus: {app}",
                       "Voz gerada por inteligência artificial."])
 
@@ -122,7 +153,7 @@ def episode(liturgy: dict, day: str, hour: str, config: dict, public: Path) -> E
     show = config["show"]
     text = notes(liturgy, day, hour, show["link"])  # first: a day the feed does not confirm costs nothing
     mastered, chapters = master_hour(day, hour, config, public)
-    title = f"{NAMES[hour]} – {long_date(day)}"
+    title = f"{hour_name(liturgy, hour)} – {day_name(liturgy, day, hour)}"
     tagged = mastered.with_suffix(".tagged.mp3")
     tag(mastered, tagged, title, day, text, chapters, show, asset(config, "show", "covers", hour) or asset(config, "show", "cover"))
     # Named for its content, as a new version under an old name would go on being served from caches.
@@ -178,7 +209,7 @@ def feed(items: list[ET.Element], config: dict) -> bytes:
     """The whole feed: the newest first, each Hour once (the last given wins), as far back as keep_days."""
     show, folder = config["show"], f"{config['audio_base'].rstrip('/')}/audio/podcast"
     for item in items:  # episodes published before the times changed are dated again
-        match = re.fullmatch(r"oremus:(\d{4}-\d\d-\d\d):(\w+)", item.findtext("guid") or "")
+        match = re.fullmatch(r"oremus:(\d{4}-\d\d-\d\d):([\w-]+)", item.findtext("guid") or "")
         if match and match[2] in show["times"]:
             day, hour = match.groups()
             item.find("pubDate").text = format_datetime(published_at(day, hour, show))
@@ -251,7 +282,15 @@ def run(days: list[str], hours: list[str], config: dict, public: Path, upload: b
         except ERRORS as error:
             failures.append(f"{day}: could not fetch ({error})")
             continue
-        for hour in hours:
+        try:
+            both = two_vespers(liturgy)
+        except ERRORS:
+            both = False  # a day this malformed fails Hour by Hour below
+        wanted = [h for h in hours if both or h != "vesperas-i"]
+        # It goes wherever Vespers go, so that asking for "vesperas" offers both.
+        if both and "vesperas" in wanted and "vesperas-i" not in wanted:
+            wanted.insert(wanted.index("vesperas") + 1, "vesperas-i")
+        for hour in wanted:
             try:
                 item = episode(liturgy, day, hour, config, public)
                 audio = folder / item.find("enclosure").get("url").rsplit("/", 1)[1]
