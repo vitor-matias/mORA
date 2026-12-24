@@ -80,24 +80,17 @@ export default function Liturgy() {
     // Masses start). Browsable via the date nav either way.
     const [searchParams, setSearchParams] = useSearchParams();
     const dateParam = searchParams.get('date');
-    const massParam = searchParams.get('missa');
     const [selectedDate, setSelectedDate] = useState(
         () => parseDateParam(dateParam) ?? getDefaultMassDate()
     );
 
-    // The Mass picked, or named by ?missa= (coming back from its Gospel), for that day only.
-    const [pickedMass, setPickedMass] = useState({ date: dateParam, n: Number(massParam) });
-
-    // Re-sync when ?date= or ?missa= changes while mounted (e.g. an in-app link to
+    // Re-sync when ?date= changes while mounted (e.g. an in-app link to
     // another /liturgia?date=…, or back/forward that only swaps the query) —
     // the initializer alone only covers fresh mounts. State adjustment
     // during render, per React docs, instead of an effect (see TabBar).
     const [lastDateParam, setLastDateParam] = useState(dateParam);
-    const [lastMassParam, setLastMassParam] = useState(massParam);
-    if (dateParam !== lastDateParam || massParam !== lastMassParam) {
+    if (dateParam !== lastDateParam) {
         setLastDateParam(dateParam);
-        setLastMassParam(massParam);
-        setPickedMass({ date: dateParam, n: Number(massParam) });
         const d = parseDateParam(dateParam);
         if (d && formatISODate(d) !== formatISODate(selectedDate)) {
             setSelectedDate(d);
@@ -127,9 +120,10 @@ export default function Liturgy() {
     const [dayInfoState, setDayInfoState] = useState<{ dateStr: string; info: LiturgicalDayInfo | null } | null>(null);
     const dayInfo = dayInfoState?.dateStr === selectedDateStr ? dayInfoState.info : null;
 
-    // Which of the day's Masses is shown: the one picked, otherwise the one of
-    // the hour the page was opened, or came back to the foreground, so that the
-    // clock never swaps a text being read.
+    // Which of the day's Masses is shown: the one picked, kept in ?missa= for
+    // that day so that going back finds it, otherwise the one of the hour the
+    // page was opened, or came back to the foreground, so that the clock never
+    // swaps a text being read.
     const masses = useMemo(() => (liturgy ? dayMasses(liturgy) : []), [liturgy]);
     const [openedAt, setOpenedAt] = useState(() => new Date());
     useDayRollover(
@@ -137,7 +131,7 @@ export default function Liturgy() {
         () => setOpenedAt(new Date())
     );
     const openingMass = defaultMass(masses, selectedDateStr, openedAt);
-    const mass = masses.find((m) => pickedMass.date === selectedDateStr && m.n === pickedMass.n)
+    const mass = masses.find((m) => dateParam === selectedDateStr && String(m.n) === searchParams.get('missa'))
         ?? masses.find((m) => m.n === openingMass);
 
     // Table of contents
@@ -474,7 +468,7 @@ export default function Liturgy() {
                     onClick={() => {
                         stopScroll();
                         if (n !== mass?.n) document.querySelectorAll('audio').forEach((a) => a.pause());
-                        setPickedMass({ date: selectedDateStr, n });
+                        setSearchParams({ date: selectedDateStr, missa: String(n) }, { replace: true });
                     }}
                     aria-pressed={n === mass?.n}
                     className={`pressable pressable-small flex-1 px-3 py-2 rounded-full text-sm font-medium ${
