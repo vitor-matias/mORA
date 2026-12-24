@@ -805,9 +805,11 @@ async function doSyncSettings(): Promise<void> {
 
     if (snapshot && usable && remoteUpdatedAt > state.settingsUpdatedAt) {
         if (!settingsEqual(localSettings, remoteSettings)) {
-            state.applySyncedSettings(remoteSettings, remoteUpdatedAt);
-            // An older build's snapshot lacks the goals this device just kept: hand them on.
-            if (complete && !settingsEqual({ ...localSettings, ...remoteSettings }, remoteSettings)) await publishSettingsToNostr();
+            // An older build's snapshot lacks the goals this device keeps, so they are handed on as a new
+            // change: under the snapshot's own time, two devices doing this would tie and never settle.
+            const keepsGoals = !settingsEqual({ ...localSettings, ...remoteSettings }, remoteSettings);
+            state.applySyncedSettings(remoteSettings, keepsGoals ? Date.now() : remoteUpdatedAt);
+            if (complete && keepsGoals) await publishSettingsToNostr();
         }
         return;
     }
