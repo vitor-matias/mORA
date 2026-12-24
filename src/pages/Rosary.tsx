@@ -2,12 +2,14 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronRight, Check, PartyPopper, Undo2, RotateCcw } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { PrayedRun } from "@/components/PrayedLine";
 import { StickyActions } from "@/components/layout/StickyActions";
-import { useAppStore, isCompletedToday } from "@/store/app";
+import { useAppStore } from "@/store/app";
 import type { RosaryBeadMode } from "@/lib/rosary";
 import { useTranslations } from "@/lib/i18n";
 import { getMysteryForToday, generateRosarySequence, mysteries, MYSTERY_LABELS } from "@/lib/rosary";
 import { formatISODate } from "@/lib/format";
+import { prayedDay } from "@/lib/hours";
 import { haptic } from "@/lib/haptics";
 import { useDayRollover } from "@/lib/useDayRollover";
 import { lenis } from "@/lib/smoothScroll";
@@ -22,7 +24,7 @@ function currentDay() {
 
 export default function Rosary() {
     const navigate = useNavigate();
-    const { rosaryMode, setRosaryMode, setRosarySession, streaks, incrementStreak, setBottomBarYielded } = useAppStore();
+    const { rosaryMode, setRosaryMode, setRosarySession, incrementStreak, setBottomBarYielded } = useAppStore();
     const t = useTranslations().rosary;
 
     // The day, and so the mysteries, are fixed once praying has begun. Read
@@ -89,7 +91,7 @@ export default function Rosary() {
     const currentStep = sequence[Math.min(currentStepIndex, sequence.length - 1)];
 
     const handleFinishRosary = async () => {
-        incrementStreak('rosary');
+        incrementStreak('rosary', prayedDay(todayStr));
         setRosarySession(null);
         setShowFinish(true);
 
@@ -415,11 +417,7 @@ export default function Rosary() {
                         Concluíste o Santo Terço de hoje. <br />
                         Que Nossa Senhora interceda por ti e pelos teus.
                     </p>
-                    {isCompletedToday(streaks.rosary) && (
-                        <p className="text-sm font-semibold text-orange-500">
-                            🔥 {streaks.rosary.days} {streaks.rosary.days === 1 ? 'dia seguido' : 'dias seguidos'}
-                        </p>
-                    )}
+                    <p className="text-sm text-zinc-500 dark:text-zinc-400"><PrayedRun /></p>
                     <button
                         type="button"
                         onClick={() => finishSheet.current?.close()}

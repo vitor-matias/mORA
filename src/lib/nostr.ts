@@ -663,6 +663,7 @@ export async function publishSettingsToNostr() {
     const settings: SyncedSettings = {
         fontFamily: state.fontFamily,
         rosaryMode: state.rosaryMode,
+        weekGoals: state.weekGoals,
     };
     await publishSnapshot(D_SETTINGS, { settings, updatedAt: state.settingsUpdatedAt }, 'settings');
 }
@@ -799,11 +800,16 @@ async function doSyncSettings(): Promise<void> {
     const localSettings: SyncedSettings = {
         fontFamily: state.fontFamily,
         rosaryMode: state.rosaryMode,
+        weekGoals: state.weekGoals,
     };
 
     if (snapshot && usable && remoteUpdatedAt > state.settingsUpdatedAt) {
         if (!settingsEqual(localSettings, remoteSettings)) {
-            state.applySyncedSettings(remoteSettings, remoteUpdatedAt);
+            // An older build's snapshot lacks the goals this device keeps, so they are handed on as a new
+            // change: under the snapshot's own time, two devices doing this would tie and never settle.
+            const keepsGoals = !settingsEqual({ ...localSettings, ...remoteSettings }, remoteSettings);
+            state.applySyncedSettings(remoteSettings, keepsGoals ? Date.now() : remoteUpdatedAt);
+            if (complete && keepsGoals) await publishSettingsToNostr();
         }
         return;
     }

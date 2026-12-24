@@ -1,20 +1,22 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { CheckCircle2, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { enrichReadingHtml, extractReadings, findGospelEnding, findGospelHeading } from "@/lib/readingHtml";
 import { fetchDailyLiturgy, fetchLiturgicalColorFromCalendar, getDefaultMassDate } from "@/lib/liturgy";
 import type { DailyLiturgy, LiturgicalDayInfo } from "@/lib/liturgy";
 import { dayMasses, defaultMass } from "@/lib/dayMasses";
 import { buildGuidedMassHtml } from "@/lib/massGuide";
 import { resolveMassOrdo } from "@/lib/massOrdo";
-import { useAppStore, isCompletedToday, clampMassMode } from "@/store/app";
+import { useAppStore, isCompletedOn, clampMassMode } from "@/store/app";
 import type { MassMode } from "@/store/app";
 import { formatDisplayDate, formatISODate, parseDateParam } from "@/lib/format";
+import { prayedDay } from "@/lib/hours";
 import { useAutoScroll } from "@/lib/useAutoScroll";
 import { useDayRollover } from "@/lib/useDayRollover";
 import { lenis } from "@/lib/smoothScroll";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { PrayedLine } from "@/components/PrayedLine";
 import { AutoScrollButton, AutoScrollSpeedRow, AutoScrollFab } from "@/components/AutoScroll";
 import { DayCard } from "@/components/DayInfo";
 import { DateNav } from "@/components/DateNav";
@@ -112,8 +114,10 @@ export default function Liturgy() {
     const selectedDateStr = formatISODate(selectedDate);
     const isToday = selectedDateStr === formatISODate(new Date());
     // Completion also applies to the anticipated Sunday on Saturday evening —
-    // praying the vigil readings is praying "today".
-    const canMarkPrayed = isToday || selectedDateStr === formatISODate(getDefaultMassDate());
+    // praying the vigil readings is praying "today" — and to a day's readings
+    // finished just after its midnight.
+    const prayedOn = prayedDay(selectedDateStr);
+    const canMarkPrayed = prayedOn === selectedDateStr || selectedDateStr === formatISODate(getDefaultMassDate());
 
     // Day info is stored keyed by date, so info from a previous date is
     // simply stale (renders as "not loaded") rather than needing a reset.
@@ -140,7 +144,7 @@ export default function Liturgy() {
     const [sections, setSections] = useState<TocEntry[]>([]);
     const [activeSection, setActiveSection] = useState('');
 
-    const readToday = isCompletedToday(streaks.liturgy);
+    const readToday = isCompletedOn(streaks.liturgy, prayedOn);
     // A Mass with no text is not a Mass to read: the API has been seen
     // answering with an entry whose body is empty, and `liturgy` alone being
     // truthy then renders an empty article that still counts down to "read".
@@ -196,7 +200,7 @@ export default function Liturgy() {
     };
 
     const markAsRead = useCallback(async () => {
-        incrementStreak('liturgy');
+        incrementStreak('liturgy', prayedOn);
         try {
             const { publishStreakToNostr } = await import('@/lib/nostr');
             await publishStreakToNostr();
@@ -205,7 +209,7 @@ export default function Liturgy() {
             // never break the completion action itself.
             console.warn('Streak sync skipped:', error);
         }
-    }, [incrementStreak]);
+    }, [incrementStreak, prayedOn]);
 
     // Completion is automatic: reaching the end of the readings counts the
     // day. Requires real overflow so a short spinner/error page can't count;
@@ -692,12 +696,7 @@ export default function Liturgy() {
                                 Saturday-evening vigil time, Sunday's. This
                                 confirms it happened. */}
                             {canMarkPrayed && readToday && (
-                                <div className="mt-10 mb-4">
-                                    <div className="flex items-center justify-center gap-2 py-4 px-6 rounded-3xl surface surface-accent text-liturgy-700 dark:text-liturgy-300 text-sm font-semibold">
-                                        <CheckCircle2 size={18} aria-hidden="true" />
-                                        Rezado hoje — {streaks.liturgy.days} {streaks.liturgy.days === 1 ? 'dia' : 'dias'} seguidos
-                                    </div>
-                                </div>
+                                <PrayedLine />
                             )}
                         </>
                     ) : (

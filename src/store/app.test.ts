@@ -69,6 +69,18 @@ describe('isCompleteSyncedSettings', () => {
     });
 });
 
+describe('synced week goals', () => {
+    it('keeps only known prayers and one to seven days', () => {
+        expect(sanitizeSyncedSettings({ weekGoals: { rosary: 3, liturgy: 9, mystery: 2, hour_laudes: '4' } }))
+            .toEqual({ weekGoals: { rosary: 3 } });
+    });
+    it('does not need them from an older build, but notices they are missing', () => {
+        expect(isCompleteSyncedSettings(local)).toBe(true);
+        expect(settingsEqual({ ...local, weekGoals: { rosary: 3 } }, local)).toBe(false);
+        expect(settingsEqual({ ...local, weekGoals: {} }, local)).toBe(true);
+    });
+});
+
 describe('settingsEqual', () => {
     it('ignores keys the snapshot carries that this version no longer syncs', () => {
         expect(settingsEqual(local, {

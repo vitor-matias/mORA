@@ -350,6 +350,68 @@ describe('queryComplete', () => {
     });
 });
 
+describe('syncSettingsWithNostr', () => {
+    beforeEach(() => {
+        silentRelays.clear();
+        closingRelays.clear();
+        relayPublish.mockReset().mockResolvedValue(undefined);
+        signEvent.mockReset().mockImplementation(async (t: { content: string }) =>
+            ({ ...t, id: 'signed', pubkey: ME, sig: 'sig' }));
+    });
+
+    const heldSettings = (payload: unknown) => relayQuery.mockReset().mockResolvedValue([{
+        id: 's', pubkey: ME, kind: 30078, created_at: 1000, tags: [['d', 'mora-app-settings']],
+        content: SEALED + JSON.stringify(payload), sig: 's',
+    }]);
+    const publishedSettings = () => {
+        const { content } = signEvent.mock.calls.at(-1)![0] as { content: string };
+        return JSON.parse(content.slice(SEALED.length)) as { settings: unknown; updatedAt: number };
+    };
+    const device = (weekGoals: Record<string, number>) => useAppStore.setState({
+        shareStreaks: true, fontFamily: 'serif', rosaryMode: 'beginner', weekGoals, settingsUpdatedAt: 1,
+    });
+    const olderBuild = { settings: { fontFamily: 'sans', rosaryMode: 'beginner' }, updatedAt: 2 };
+
+    // An older build's snapshot has no goals: this device keeps its own, and has to hand them on.
+    it('publishes its goals back, as a new change, after adopting settings without them', async () => {
+        device({ rosary: 3 });
+        heldSettings(olderBuild);
+        const { syncSettingsWithNostr } = await import('./nostr');
+
+        await syncSettingsWithNostr();
+
+        const state = useAppStore.getState();
+        expect(state).toMatchObject({ fontFamily: 'sans', weekGoals: { rosary: 3 } });
+        expect(state.settingsUpdatedAt).toBeGreaterThan(2);
+        expect(publishedSettings()).toEqual({
+            settings: { fontFamily: 'sans', rosaryMode: 'beginner', weekGoals: { rosary: 3 } }, updatedAt: state.settingsUpdatedAt,
+        });
+    });
+
+    // Under the older build's own time they would tie, and overwrite each other for good.
+    it('settles two devices that both kept their goals on the later one', async () => {
+        const now = vi.spyOn(Date, 'now');
+        const { syncSettingsWithNostr } = await import('./nostr');
+        const start = Date.now();
+        now.mockReturnValue(start + 1000);
+        device({ liturgy: 5 });
+        heldSettings(olderBuild);
+        await syncSettingsWithNostr();
+        const other = publishedSettings();
+
+        now.mockReturnValue(start);
+        device({ rosary: 3 });
+        heldSettings(olderBuild);
+        await syncSettingsWithNostr();
+        now.mockReturnValue(start + 2000);
+        heldSettings(other);
+        await syncSettingsWithNostr();
+        now.mockRestore();
+
+        expect(useAppStore.getState()).toMatchObject({ weekGoals: { liturgy: 5 }, settingsUpdatedAt: other.updatedAt });
+    });
+});
+
 describe('syncFavouritesWithNostr', () => {
     beforeEach(() => {
         silentRelays.clear();

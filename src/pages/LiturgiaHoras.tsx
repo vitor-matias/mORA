@@ -1,11 +1,12 @@
 import { useState, useEffect, useMemo, useCallback, useRef, type CSSProperties } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronRight, ChevronLeft, ChevronDown, Clock, Cross, BookOpenText, Sunrise, Sun, Sunset, MoonStar, CheckCircle2, RotateCcw, Info } from "lucide-react";
+import { ChevronRight, ChevronLeft, ChevronDown, Clock, Cross, BookOpenText, Sunrise, Sun, Sunset, MoonStar, RotateCcw, Info } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { fetchDailyLiturgy } from "@/lib/liturgy";
 import type { DailyLiturgy, LiturgyHourPart } from "@/lib/liturgy";
-import { useAppStore, isCompletedToday, STREAK_ITEMS, type StreakItem } from "@/store/app";
+import { useAppStore, isCompletedOn, STREAK_ITEMS, type StreakItem } from "@/store/app";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { PrayedLine } from "@/components/PrayedLine";
 import { AutoScrollButton, AutoScrollSpeedRow, AutoScrollFab } from "@/components/AutoScroll";
 import { useAutoScroll } from "@/lib/useAutoScroll";
 import { useDayRollover } from "@/lib/useDayRollover";
@@ -469,9 +470,10 @@ export default function LiturgiaHoras() {
     );
 
     const markAsPrayed = useCallback(async (hour: string) => {
-        incrementStreak('liturgy_hours');
+        // The office's own day: until 02:00 that is yesterday's, not the calendar's.
+        incrementStreak('liturgy_hours', selectedDateStr);
         const item = `hour_${hour}` as StreakItem;
-        if (STREAK_ITEMS.includes(item)) incrementStreak(item);
+        if (STREAK_ITEMS.includes(item)) incrementStreak(item, selectedDateStr);
         try {
             const { publishStreakToNostr } = await import('@/lib/nostr');
             await publishStreakToNostr();
@@ -480,7 +482,7 @@ export default function LiturgiaHoras() {
             // never break the completion action itself.
             console.warn('Streak sync skipped:', error);
         }
-    }, [incrementStreak]);
+    }, [incrementStreak, selectedDateStr]);
 
     const canonicalHours = useMemo(() => {
         if (!liturgy?.memories || liturgy.memories.length === 0) return [];
@@ -512,7 +514,7 @@ export default function LiturgiaHoras() {
     const activeSubHour = activeHour !== 'vesperas' ? chosenSub
         : !twoVespers ? null : chosenSub === 'Vésperas I' ? 'Vésperas I' : 'Vésperas';
     const hourStreak = activeHour ? streaks[`hour_${activeHour}` as StreakItem] : undefined;
-    const hourPrayedToday = !!hourStreak && isCompletedToday(hourStreak);
+    const hourPrayedToday = isToday && !!hourStreak && isCompletedOn(hourStreak, selectedDateStr);
 
     // Completion is automatic: reaching the end of the prayed hour counts the
     // day and that Hour, once each per day. Requires real overflow so a short
@@ -1139,14 +1141,9 @@ export default function LiturgiaHoras() {
 
                             {/* Completion is automatic (reaching the end of the
                                 hour), recorded per Hour. This confirms this
-                                one was; the count is the day streak, any Hour. */}
+                                one was; the run is of days with any prayer. */}
                             {hourPrayedToday && (
-                                <div className="mt-6 mb-2">
-                                    <div className="flex items-center justify-center gap-2 py-4 px-6 rounded-3xl surface surface-accent text-liturgy-700 dark:text-liturgy-300 text-sm font-semibold">
-                                        <CheckCircle2 size={18} aria-hidden="true" />
-                                        Rezado hoje — {streaks.liturgy_hours.days} {streaks.liturgy_hours.days === 1 ? 'dia' : 'dias'} seguidos
-                                    </div>
-                                </div>
+                                <PrayedLine />
                             )}
                         </div>
                     ) : (

@@ -10,6 +10,9 @@ export interface StreakData {
     /** Recent days prayed, ascending. Optional: older builds and snapshots
         don't carry it, and completedDates() fills in their unbroken run. */
     history?: string[];
+    /** Days unticked by hand, or ticked again after that, by date: what tells
+        another device's history that a day was taken away. */
+    edits?: FavouriteLog;
 }
 
 // liturgy_hours is the day (any Hour counts); the hour_* items are each Hour
@@ -30,8 +33,8 @@ export interface RosarySession {
     step: number;
 }
 
-export function isCompletedToday(streak: StreakData): boolean {
-    return streak.lastCompletedDate === formatISODate(new Date());
+export function isCompletedOn(streak: StreakData, date: string): boolean {
+    return completedDates(streak).includes(date);
 }
 
 // ── Cross-device streak merging ──────────────────────────────────────────
@@ -88,6 +91,13 @@ export function completedDates(streak: StreakData): string[] {
     return [...dates].sort().slice(-HISTORY_DAYS);
 }
 
+/** Unbroken days up to `last`. History is capped, so a longer run needs the stored count too. */
+export function runEnding(history: string[], last: string): number {
+    let run = 0;
+    for (let i = history.lastIndexOf(last); i >= 0 && daysApart(history[i], last) === run; i--) run++;
+    return run;
+}
+
 /** Persisted state from an older build can predate a streak item, so an entry
     may simply be absent. */
 function localStreak(streaks: Streaks, item: StreakItem): StreakData {
@@ -98,7 +108,33 @@ function localStreak(streaks: Streaks, item: StreakItem): StreakData {
 function mergeStreakEntry(local: StreakData, remote: StreakData): StreakData {
     const { days, lastCompletedDate } = mergeStreakCount(local, remote);
     const history = completedDates({ days: 0, lastCompletedDate: null, history: [...completedDates(local), ...completedDates(remote)] });
-    return { days, lastCompletedDate, history };
+    // shortcut: a day prayed on one device and unticked on another before they sync goes, as history carries
+    // no times, and a build older than edits puts it back until it updates. Stamp every day if that bites.
+    const theirs = Object.fromEntries(Object.entries(sanitizeFavouriteLog(remote.edits)).filter(([date]) => ISO_DATE_RE.test(date)));
+    const edits = mergeFavouriteLogs(local.edits ?? {}, theirs);
+    return withEdits({ days, lastCompletedDate, history }, edits);
+}
+
+/** Takes the unticked days out, and recounts the run up to the last one left. */
+function withEdits({ days, lastCompletedDate, history = [] }: StreakData, edits: FavouriteLog): StreakData {
+    const unticked = (date: string) => edits[date]?.on === false;
+    const kept = history.filter((date) => !unticked(date));
+    let last = lastCompletedDate;
+    let run = days;
+    if (last && unticked(last)) {
+        const before = kept.at(-1) ?? null;
+        run = before && daysApart(before, last) === 1 ? run - 1 : 0;
+        last = before;
+    }
+    const gap = last && Object.keys(edits).filter((date) => unticked(date) && date < last!).sort().at(-1);
+    if (last && gap) run = Math.min(run, daysApart(gap, last));
+    return {
+        // Neither device's count sees a run they only prayed between them.
+        days: last ? Math.max(run, runEnding(kept, last)) : 0,
+        lastCompletedDate: last,
+        history: kept,
+        ...(Object.keys(edits).length > 0 && { edits }),
+    };
 }
 
 function mergeStreakCount(local: StreakData, remote: StreakData): StreakData {
@@ -142,7 +178,8 @@ export function streaksEqual(a: Streaks, b: Streaks): boolean {
         const x = localStreak(a, item);
         const y = localStreak(b, item);
         return x.days === y.days && x.lastCompletedDate === y.lastCompletedDate
-            && completedDates(x).join() === completedDates(y).join();
+            && completedDates(x).join() === completedDates(y).join()
+            && favouriteLogsEqual(x.edits ?? {}, y.edits ?? {});
     });
 }
 
@@ -167,7 +204,11 @@ export function streaksEqual(a: Streaks, b: Streaks): boolean {
 export interface SyncedSettings {
     fontFamily: FontFamily;
     rosaryMode: RosaryBeadMode;
+    /** Absent from an older build's snapshot, which leaves this device's as they are. */
+    weekGoals?: WeekGoals;
 }
+
+export type WeekGoals = Partial<Record<StreakItem, number>>;
 
 const FONT_FAMILIES: FontFamily[] = ['serif', 'sans'];
 
@@ -179,7 +220,7 @@ function upgradeFontFamily(value: unknown): unknown {
 }
 const ROSARY_MODES: RosaryBeadMode[] = ['beginner', 'advanced'];
 
-/** The interface's keys, at runtime — a snapshot is compared and checked for
+/** The interface's required keys, at runtime — a snapshot is compared and checked for
     completeness against this, so a field added to SyncedSettings has to be
     added here too. */
 const SYNCED_SETTING_KEYS: readonly (keyof SyncedSettings)[] = ['fontFamily', 'rosaryMode'];
@@ -196,6 +237,11 @@ export function sanitizeSyncedSettings(raw: unknown): Partial<SyncedSettings> {
     const fontFamily = upgradeFontFamily(input.fontFamily) as FontFamily;
     if (FONT_FAMILIES.includes(fontFamily)) out.fontFamily = fontFamily;
     if (ROSARY_MODES.includes(input.rosaryMode as RosaryBeadMode)) out.rosaryMode = input.rosaryMode as RosaryBeadMode;
+    if (input.weekGoals && typeof input.weekGoals === 'object') {
+        const goals = input.weekGoals as WeekGoals;
+        out.weekGoals = Object.fromEntries(STREAK_ITEMS.map((item) => [item, goals[item]])
+            .filter(([, days]) => Number.isInteger(days) && (days as number) >= 1 && (days as number) <= 7));
+    }
     return out;
 }
 
@@ -210,7 +256,8 @@ export function isCompleteSyncedSettings(settings: Partial<SyncedSettings>): set
 }
 
 export function settingsEqual(a: SyncedSettings, b: Partial<SyncedSettings>): boolean {
-    return SYNCED_SETTING_KEYS.every((key) => a[key] === b[key]);
+    return SYNCED_SETTING_KEYS.every((key) => a[key] === b[key])
+        && STREAK_ITEMS.every((item) => a.weekGoals?.[item] === b.weekGoals?.[item]);
 }
 
 /** Devices don't agree on the clock to the second, so allow a little slack
@@ -476,7 +523,13 @@ interface AppState {
     bottomBarYielded: boolean;
     setBottomBarYielded: (yielded: boolean) => void;
     streaks: Streaks;
-    incrementStreak: (item: StreakItem) => void;
+    /** Records `date` (today unless given) as prayed. */
+    incrementStreak: (item: StreakItem, date?: string) => void;
+    /** Takes `date` back out. */
+    unsetPrayed: (item: StreakItem, date: string) => void;
+    /** Days a week the user aims for, per prayer; every day unless set. */
+    weekGoals: WeekGoals;
+    setWeekGoal: (item: StreakItem, days: number) => void;
     /** Replaces the whole set — used by the Nostr pull after merging. */
     setStreaks: (streaks: Streaks) => void;
     /** The identity this device's streaks and Palavra log belong to, or null
@@ -686,41 +739,42 @@ export const useAppStore = create<AppState>()(
             massMode: 'leituras',
             setMassMode: (massMode) => set({ massMode }),
             streaks: emptyStreaks(),
-            incrementStreak: (item) => set((state) => {
-                const userToday = formatISODate(new Date());
+            incrementStreak: (item, date = formatISODate(new Date())) => set((state) => {
+                const current = state.streaks[item] ?? emptyStreak();
+                if (isCompletedOn(current, date)) return { streaks: state.streaks };
 
-                const currentStreak = state.streaks[item] ?? emptyStreak();
-
-                if (currentStreak.lastCompletedDate === userToday) {
-                    // Already completed today, no streak increment needed.
-                    return { streaks: state.streaks };
-                }
-
-                let newDays = 1;
-                if (currentStreak.lastCompletedDate) {
-                    const lastDate = new Date(currentStreak.lastCompletedDate);
-                    const currentDate = new Date(userToday);
-                    const diffTime = Math.abs(currentDate.getTime() - lastDate.getTime());
-                    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-
-                    if (diffDays === 1) {
-                        // Completed yesterday
-                        newDays = currentStreak.days + 1;
-                    }
-                    // If diffDays > 1, Missed a day, streak resets to 1 (which is the default of newDays)
-                }
-
+                const history = completedDates({ ...current, history: [...(current.history ?? []), date] });
+                // A last day beyond tomorrow (where a flight west can leave it) came from a wrong clock: start over.
+                const last = current.lastCompletedDate && daysApart(formatISODate(new Date()), current.lastCompletedDate) <= 1
+                    ? current.lastCompletedDate : null;
+                const gap = last ? daysApart(last, date) : null;
+                // An earlier day filled in later never moves the last one back.
+                const lastCompletedDate = last && last > date ? last : date;
+                // shortcut: a filled gap joins at most the half-year history keeps, store more if runs get that long.
+                const days = gap === null || gap > 1 ? 1 : gap === 1 ? current.days + 1 : current.days;
                 return {
                     streaks: {
                         ...state.streaks,
-                        [item]: {
-                            days: newDays,
-                            lastCompletedDate: userToday,
-                            history: completedDates({ ...currentStreak, history: [...(currentStreak.history ?? []), userToday] }),
-                        }
-                    }
+                        [item]: withEdits({ days, lastCompletedDate, history }, current.edits?.[date]
+                            ? { ...current.edits, [date]: { at: Date.now(), on: true } } : current.edits ?? {}),
+                    },
                 };
             }),
+            unsetPrayed: (item, date) => set((state) => {
+                const current = state.streaks[item] ?? emptyStreak();
+                return {
+                    streaks: {
+                        ...state.streaks,
+                        [item]: withEdits({ ...current, history: completedDates(current) },
+                            { ...current.edits, [date]: { at: Date.now(), on: false } }),
+                    },
+                };
+            }),
+            weekGoals: {},
+            setWeekGoal: (item, days) => set((state) => ({
+                weekGoals: { ...state.weekGoals, [item]: Math.min(7, Math.max(1, days)) },
+                settingsUpdatedAt: Date.now(), settingsFromRemote: false,
+            })),
             setStreaks: (streaks) => set({ streaks }),
             localDataOwner: null,
             setLocalDataOwner: (localDataOwner) => set({ localDataOwner }),
