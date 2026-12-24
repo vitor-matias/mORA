@@ -663,6 +663,7 @@ export async function publishSettingsToNostr() {
     const settings: SyncedSettings = {
         fontFamily: state.fontFamily,
         rosaryMode: state.rosaryMode,
+        weekGoals: state.weekGoals,
     };
     await publishSnapshot(D_SETTINGS, { settings, updatedAt: state.settingsUpdatedAt }, 'settings');
 }
@@ -799,6 +800,7 @@ async function doSyncSettings(): Promise<void> {
     const localSettings: SyncedSettings = {
         fontFamily: state.fontFamily,
         rosaryMode: state.rosaryMode,
+        weekGoals: state.weekGoals,
     };
 
     if (snapshot && usable && remoteUpdatedAt > state.settingsUpdatedAt) {

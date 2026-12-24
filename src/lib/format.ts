@@ -70,6 +70,11 @@ export function nextUTCMidnight(from: Date = new Date()): Date {
     return next;
 }
 
+/** "1 dia seguido", "3 dias seguidos". */
+export function daysInARow(n: number): string {
+    return `${n} ${n === 1 ? 'dia seguido' : 'dias seguidos'}`;
+}
+
 /** Whole days from `a` to `b`, both YYYY-MM-DD.
  *  Built from the date parts in UTC rather than parsed as local time: local
  *  midnights are 23 or 25 hours apart across a DST change (and don't exist at

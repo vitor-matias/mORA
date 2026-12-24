@@ -7,7 +7,8 @@ import { useAuthStore } from "@/store/auth";
 import { derivePalavraStats, isFinished, usePalavraStore } from "@/store/palavra";
 import { MAX_GUESSES } from "@/lib/palavra/types";
 import { useTranslations } from "@/lib/i18n";
-import { getGreeting, formatDisplayDate, formatISODate, formatUTCDate } from "@/lib/format";
+import { daysInARow, getGreeting, formatDisplayDate, formatISODate, formatUTCDate } from "@/lib/format";
+import { prayerRun } from "@/lib/week";
 import { getHourForTime } from "@/lib/hours";
 import { getMysteryForToday, MYSTERY_LABELS } from "@/lib/rosary";
 import { suggestedPrayer } from "@/lib/devotional/suggestion";
@@ -18,7 +19,7 @@ import { isIOS } from "@/lib/platform";
 import { promptInstall, useCanInstall } from "@/lib/useInstallPrompt";
 
 export default function Home() {
-    const { liturgicalColor, liturgicalDayName, liturgicalSections, liturgicalColorDate } = useAppStore();
+    const { liturgicalColor, liturgicalDayName, liturgicalSections, liturgicalColorDate, streaks } = useAppStore();
     const { profile, setProfile } = useAuthStore();
     // Installed to the home screen (Android WebAPK / iOS standalone), an
     // external link opened with target="_blank" does not reach the system
@@ -99,6 +100,8 @@ export default function Home() {
             : tPalavra.homeLost;
     })();
 
+    const run = prayerRun(streaks, formatISODate(new Date()));
+
     // Two-tier hub: "Rezar" is the daily practice, "Explorar" hosts every
     // secondary feature — new ones join this list instead of a new tab.
     const prayerAreas = [
@@ -115,7 +118,7 @@ export default function Home() {
     // Capuchinhos' own site rather than carried here.
     const exploreAreas: { path: string; href?: string; label: string; context: string; icon: typeof BookOpen }[] = [
         { path: "/biblia", href: "https://biblia.capuchinhos.org/", label: "Bíblia Sagrada", context: "Tradução da Difusora Bíblica", icon: Book },
-        { path: "/semana", label: "Resumo da Semana", context: "Missa e Horas rezadas, dia a dia", icon: CalendarCheck },
+        { path: "/semana", label: "Resumo da Semana", context: run > 0 ? `🔥 ${daysInARow(run)} a rezar` : "Missa, Terço e Horas, dia a dia", icon: CalendarCheck },
         { path: "/diretorio", label: "Diretório Litúrgico", context: "Festas, solenidades e tempos do ano", icon: CalendarDays },
         { path: "/palavra", label: tPalavra.title, context: palavraContext, icon: Puzzle },
     ];

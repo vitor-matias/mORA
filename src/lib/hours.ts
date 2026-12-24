@@ -1,6 +1,8 @@
 // Canonical-hour selection by time of day — shared by Home (context card)
 // and LiturgiaHoras (default selection).
 
+import { formatISODate } from '@/lib/format';
+
 export interface HourSelection {
     /** Canonical moment id used by LiturgiaHoras ('oficio' | 'laudes' | 'intermedia' | 'vesperas' | 'completas') */
     id: string;
@@ -42,6 +44,11 @@ export function getDefaultHoursDate(now: Date = new Date()): Date {
     const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
     return yesterday;
+}
+
+/** The day that praying what was opened for `day` counts on: its own until 02:00 the next morning, then today. */
+export function prayedDay(day: string): string {
+    return day === formatISODate(getDefaultHoursDate()) ? day : formatISODate(new Date());
 }
 
 export function getHourForTime(now: Date = new Date()): HourSelection {
