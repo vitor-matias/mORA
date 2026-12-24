@@ -619,6 +619,31 @@ def test_mass_makes_a_file_per_reading_and_they_are_pruned():
     assert len(names) == 3 and all(r2.DATED.fullmatch(name) for name in names)
 
 
+def test_every_mass_of_the_day_is_recorded_under_its_number():
+    two = f"<h1>Missa matutina</h1>{MASS}<h1><b>MISSA DA VIGÍLIA</b></h1>{MASS}"
+    day = {"masses": [{"date": "2026-12-24", "title": "24 de dezembro", "text": two}, {"date": "2026-12-24", "title": "Outra", "text": MASS}]}
+    names = [d["hour"] for d in from_liturgy.recordings(day, "2026-12-24", "missa")]
+    assert names == [f"{mass}-{part}" for mass in ("missa", "missa-2", "missa-3") for part in ("leitura-i", "salmo", "evangelho")]
+    assert all(r2.DATED.fullmatch(f"audio/hours/2026-12-24-{name}.mp3") for name in names)
+
+
+def test_a_mass_that_cannot_be_read_costs_the_others_nothing():
+    texts = [MASS, "<p><strong>LEITURA I</strong></p>", MASS]
+    made = []
+    with pytest.raises(ValueError, match="Mass 2"):
+        for data in from_liturgy.recordings({"masses": [{"date": "2026-12-25", "title": "", "text": t} for t in texts]}, "2026-12-25", "missa"):
+            made.append(data["hour"])
+    assert len(made) == 6 and made[-1] == "missa-3-evangelho"
+
+
+def test_christmas_is_recorded_on_its_eve(monkeypatch):
+    calls = []
+    monkeypatch.delenv("R2_BUCKET", raising=False)
+    monkeypatch.setattr(daily, "run", lambda day, hours, dry_run: calls.append(day) or [])
+    daily.main(["--date", "2026-12-24", "--hours", "missa"])
+    assert calls == ["2026-12-24", "2026-12-25"]
+
+
 def test_the_voice_is_told_how_to_say_abencoe():
     said = from_liturgy.number([("dismissal", "O Senhor nos abençoe.\nAbençoe."), ("text", "Ele abençoou.")])
     assert [s["raw_text"] for s in said] == ["O Senhor nos abençô-e.\nAbençô-e.", "Ele abençoou."]

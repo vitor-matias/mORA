@@ -100,10 +100,11 @@ def main(argv=None) -> int:
     failures = []
     for offset in range(args.days):
         failures += run((first + timedelta(days=offset)).isoformat(), args.hours, args.dry_run)
-    # From Saturday afternoon the Mass page shows Sunday, so its readings are needed a day early.
-    last = first + timedelta(days=args.days - 1)
-    if "missa" in args.hours and last.weekday() == 5:
-        failures += run((last + timedelta(days=1)).isoformat(), ["missa"], args.dry_run)
+    # From Saturday afternoon the Mass page shows Sunday, so its readings are needed a day early;
+    # and the Night Mass of Christmas is celebrated on the evening of the 24th.
+    after = first + timedelta(days=args.days)
+    if "missa" in args.hours and (after.weekday() == 6 or (after.month, after.day) == (12, 25)):
+        failures += run(after.isoformat(), ["missa"], args.dry_run)
     if r2.enabled() and not args.dry_run:
         failures += clean_up(today)
     for failure in failures:

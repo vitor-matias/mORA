@@ -1,5 +1,6 @@
 import { fetchAgendaDays } from "@/lib/agendaNostr";
 import { formatISODate } from "@/lib/format";
+import { easterSunday } from "@/lib/palavra/easter";
 
 export interface LiturgyHourVerse {
     id: string;
@@ -35,7 +36,10 @@ export interface DailyLiturgy {
         or mismatching `date` are treated as cache misses — see readLiturgyCache. */
     massDate?: string;
     saintOfDay: string;
+    /** The first Mass the API gives; its text can hold more than one (see dayMasses). */
     htmlContent: string;
+    /** The rest, on days with several. Cached entries lacking it are cache misses. */
+    otherMasses?: { title: string; text: string }[];
     memories: LiturgyMemory[];
     saint: SaintOfDay | null;
 }
@@ -64,7 +68,7 @@ function readLiturgyCacheEntry(dateStr: string): DailyLiturgy | null {
 // to the raw entry when the re-fetch fails (e.g. offline).
 function readLiturgyCache(dateStr: string): DailyLiturgy | null {
     const entry = readLiturgyCacheEntry(dateStr);
-    return entry && entry.massDate === dateStr ? entry : null;
+    return entry && entry.massDate === dateStr && entry.otherMasses ? entry : null;
 }
 
 function writeLiturgyCache(dateStr: string, data: DailyLiturgy): void {
@@ -103,15 +107,30 @@ function pruneLiturgyCache(justWritten: string): void {
 }
 
 /**
+ * Saturdays whose evening Mass the feed gives under the Saturday itself: the
+ * Easter Vigil, and the vigils of Pentecost, Christmas, St John, Sts Peter and
+ * Paul and the Assumption.
+ */
+function hasOwnVigil(saturday: Date): boolean {
+    const [month, day] = easterSunday(saturday.getFullYear()).split('-').slice(1).map(Number);
+    const fromEaster = (offset: number) => formatISODate(new Date(saturday.getFullYear(), month - 1, day + offset));
+    const date = formatISODate(saturday);
+    return [fromEaster(-1), fromEaster(48)].includes(date)
+        || ['12-24', '06-23', '06-28', '08-14'].includes(date.slice(5));
+}
+
+/**
  * The date whose Mass the user most likely wants right now. From Saturday
  * 16:00 onward, evening (vigil) Masses already belong liturgically to
- * Sunday, so the readings default to Sunday; any other time it's today.
+ * Sunday, so the readings default to Sunday, and from 21:00 on Christmas Eve
+ * to the Night Mass of the 25th; any other time it's today.
  */
 export function getDefaultMassDate(now: Date = new Date()): Date {
-    if (now.getDay() === 6 && now.getHours() >= 16) {
-        const sunday = new Date(now);
-        sunday.setDate(now.getDate() + 1);
-        return sunday;
+    const christmasNight = now.getMonth() === 11 && now.getDate() === 24 && now.getHours() >= 21;
+    if (christmasNight || (now.getDay() === 6 && now.getHours() >= 16 && !hasOwnVigil(now))) {
+        const next = new Date(now);
+        next.setDate(now.getDate() + 1);
+        return next;
     }
     return now;
 }
@@ -202,6 +221,7 @@ export async function fetchDailyLiturgy(dateStr: string): Promise<DailyLiturgy |
             massDate: mass.date,
             saintOfDay: mass.title,
             htmlContent: mass.text,
+            otherMasses: masses.filter((m) => m !== mass && m.date === dateStr).map(({ title, text }) => ({ title, text })),
             memories: data.memories || [],
             saint: data.saint ?? null
         };

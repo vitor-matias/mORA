@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { StickyActions } from "@/components/layout/StickyActions";
 import { PrayerText } from "@/components/PrayerText";
 import { prepareBell } from "@/lib/bell";
+import { dayMasses } from "@/lib/dayMasses";
 import { getPrayer } from "@/lib/devotional";
 import { formatISODate, parseDateParam } from "@/lib/format";
 import { haptic } from "@/lib/haptics";
@@ -32,13 +33,15 @@ export default function Evangelho() {
     const [searchParams] = useSearchParams();
     const dateParam = searchParams.get('date');
     // Another day in the address is another prayer, from its first step.
-    return <DayGospel key={dateParam} dateParam={dateParam} />;
+    const massParam = searchParams.get('missa');
+    return <DayGospel key={`${dateParam} ${massParam}`} dateParam={dateParam} massParam={massParam} />;
 }
 
-function DayGospel({ dateParam }: { dateParam: string | null }) {
+function DayGospel({ dateParam, massParam }: { dateParam: string | null; massParam: string | null }) {
     // Settled once: midnight must not change the Gospel under someone praying.
     const [date] = useState(() => formatISODate(parseDateParam(dateParam) ?? getDefaultMassDate()));
-    const backTo = `/liturgia?date=${date}`;
+    const n = Number(massParam) || 1;
+    const backTo = `/liturgia?date=${date}&missa=${n}`;
 
     // undefined: loading; null: the day has no Mass, or its Gospel cannot be told apart.
     const [gospel, setGospel] = useState<Gospel | null | undefined>(undefined);
@@ -47,11 +50,14 @@ function DayGospel({ dateParam }: { dateParam: string | null }) {
     useEffect(() => {
         let current = true;
         fetchDailyLiturgy(date).then(
-            (liturgy) => { if (current) setGospel(liturgy && extractGospel(liturgy.htmlContent)); },
+            (liturgy) => {
+                const mass = liturgy && dayMasses(liturgy).find((m) => m.n === n);
+                if (current) setGospel(mass ? extractGospel(mass.html) : null);
+            },
             () => { if (current) setFailed(true); },
         );
         return () => { current = false; };
-    }, [date, attempt]);
+    }, [date, n, attempt]);
 
     return (
         <div className="flex-1 w-full flex flex-col">

@@ -9,6 +9,7 @@ import json
 import re
 import sys
 import urllib.request
+from collections.abc import Iterable, Iterator
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -444,7 +445,7 @@ def mass_parts(html: str) -> dict[str, list[tuple[str, str]]]:
     raise ValueError("the Mass has no Gospel that can be read; the feed layout is not understood")
 
 
-def recordings(day: dict, date: str, hour: str) -> list[dict]:
+def recordings(day: dict, date: str, hour: str) -> Iterable[dict]:
     """The files to make for one entry of HOURS: one per Hour, but one per reading for the Mass."""
     if hour == "vesperas-i" and not two_vespers(day):
         return []
@@ -464,14 +465,39 @@ def confirmed_masses(day: dict, date: str) -> list:
     return masses
 
 
-def mass(day: dict, date: str) -> list[dict]:
-    # The first Mass is the one the page shows.
-    first = confirmed_masses(day, date)[0]
+def mass_texts(masses: list) -> list[str]:
+    """The text of each Mass of the day, cut where src/lib/dayMasses.ts cuts: its number there names the recording."""
+    out = []
+    for html in (m["text"] for m in masses):
+        start = 0
+        for heading in re.finditer(r"<h[1-6]\b[^>]*>(.*?)</h[1-6]>", html, re.S | re.I):
+            name = " ".join(re.sub(r"<[^>]+>|&nbsp;", " ", heading[1]).split())
+            if re.match(r"(?:(?:primeira|segunda|terceira)\s+)?missa\b", name, re.I) and "LEITURA" in html[start:heading.start()]:
+                out.append(html[start:heading.start()])
+                start = heading.start()
+        out.append(html[start:])
+    return out
+
+
+def mass(day: dict, date: str) -> Iterator[dict]:
+    """The readings of every Mass of the day. One that cannot be read is reported last, so it costs the others nothing."""
+    masses = confirmed_masses(day, date)
     # shortcut: the Vigil has optional readings and alternatives this cannot tell apart; record none of it.
-    if first["title"].startswith("Vigília Pascal"):
+    if masses[0]["title"].startswith("Vigília Pascal"):
         raise ValueError("the Easter Vigil is not recorded")
-    return [{"date": date, "hour": f"missa-{part}", "sections": number(blocks)}
-            for part, blocks in mass_parts(first["text"]).items()]
+    errors = []
+    for n, text in enumerate(mass_texts(masses), 1):
+        try:
+            parts = mass_parts(text)
+        except ValueError as error:
+            errors.append(f"Mass {n}: {error}")
+            continue
+        # The first has no number, as when it was the only one recorded.
+        prefix = "missa" if n == 1 else f"missa-{n}"
+        for part, blocks in parts.items():
+            yield {"date": date, "hour": f"{prefix}-{part}", "sections": number(blocks)}
+    if errors:
+        raise ValueError("; ".join(errors))
 
 
 def build(day: dict, date: str, hour: str = "laudes") -> dict:
@@ -589,14 +615,13 @@ def main(argv=None) -> int:
     if args.hour == "missa" and args.output:
         parser.error("--output cannot be used with missa")
     try:
-        made = recordings(fetch(args.date), args.date, args.hour)
+        for data in recordings(fetch(args.date), args.date, args.hour):
+            output = args.output or Path(f"data/liturgy/{args.date}-{data['hour']}.json")
+            write_json(output, data)
+            print(f"{len(data['sections'])} sections -> {output}")
     except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    for data in made:
-        output = args.output or Path(f"data/liturgy/{args.date}-{data['hour']}.json")
-        write_json(output, data)
-        print(f"{len(data['sections'])} sections -> {output}")
     return 0
 
 

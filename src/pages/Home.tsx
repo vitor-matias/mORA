@@ -73,8 +73,9 @@ export default function Home() {
     // The Devocionário row carries the day's suggestion, which follows the
     // same weekday devotion the Intenções card shows under "Hoje".
     const devotionalSuggestion = suggestedPrayer();
-    // From Saturday 16:00 the Missa page opens on Sunday's (vigil) readings
-    const anticipatingSunday = formatISODate(getDefaultMassDate()) !== formatISODate(new Date());
+    // From Saturday 16:00 the Missa page opens on Sunday's (vigil) readings, and on Christmas Eve at night on the 25th's
+    const massDate = formatISODate(getDefaultMassDate());
+    const massDay = massDate === formatISODate(new Date()) ? "hoje" : massDate.endsWith("-12-25") ? "Natal" : "domingo";
 
     // The persisted day info may be yesterday's if today's calendar fetch
     // hasn't succeeded yet — only show it when it belongs to today.
@@ -101,7 +102,7 @@ export default function Home() {
     // Two-tier hub: "Rezar" is the daily practice, "Explorar" hosts every
     // secondary feature — new ones join this list instead of a new tab.
     const prayerAreas = [
-        { path: "/liturgia", label: t.liturgyTitle, context: anticipatingSunday ? "As leituras da missa de domingo" : "As leituras da missa de hoje", icon: BookOpen },
+        { path: "/liturgia", label: t.liturgyTitle, context: `As leituras da missa de ${massDay}`, icon: BookOpen },
         { path: "/liturgia-horas", label: t.hoursTitle, context: `Agora: ${currentHour.label}`, icon: Clock },
         // One row for everything prayed on beads: the page it opens lists the
         // Rosary first, then the other chaplets.
