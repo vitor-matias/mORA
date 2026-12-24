@@ -39,6 +39,13 @@ describe('dayMasses', () => {
             .toEqual(['1 Dia', '2 Vigília']);
     });
 
+    it('leaves out a Mass with no text, without renumbering the others', () => {
+        const masses = day('NATAL DO SENHOR', '', ['Missa da Noite', body('noite')], ['Missa da Aurora', body('aurora')]);
+        expect(labels(masses)).toEqual(['2 Noite', '3 Aurora']);
+        expect(defaultMass(masses, '2026-12-25', new Date('2026-12-25T12:00'))).toBe(2);
+        expect(day('Terça-feira', '')).toEqual([]);
+    });
+
     it('never gives two Masses the same name', () => {
         expect(labels(day('Dia', body('a'), ['Missa ritual', body('b')]))).toEqual(['1 Dia', '2 Missa 2']);
     });

@@ -70,6 +70,8 @@ export function dayMasses(liturgy: Pick<DailyLiturgy, 'saintOfDay' | 'htmlConten
             used.add(label);
             return { n, label, html, rank: rank.indexOf(known) };
         })
+        // The feed has sent Masses with no text. Dropped only once numbered, so that the rest keep their recordings.
+        .filter(({ html }) => html.trim())
         .sort((a, b) => a.rank - b.rank)
         .map(({ n, label, html }) => ({ n, label, html }));
 }
@@ -90,5 +92,6 @@ export function defaultMass(masses: DayMass[], dateStr: string, now: Date = new 
         const hour = dateStr === formatISODate(now) ? now.getHours() : 0;
         found = masses.find(({ label }) => HOURS[label] && hour >= HOURS[label][0] && hour < HOURS[label][1]);
     }
-    return (found ?? masses.find((m) => m.label === 'Dia'))?.n ?? 1;
+    const own = masses.find((m) => m.label === 'Dia') ?? masses.find((m) => m.n === 1);
+    return (found ?? own ?? masses[0])?.n ?? 1;
 }
