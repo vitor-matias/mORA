@@ -160,6 +160,8 @@ const DAY_ITEMS: { item: StreakItem; label: string }[] = [
     ...CANONICAL_HOURS.map((hour) => ({ item: `hour_${hour.id}` as StreakItem, label: hour.label })),
 ];
 
+const isHour = (item: StreakItem) => item.startsWith("hour_");
+
 /** What was prayed on a day, to correct or to add what was prayed away from the app. */
 function DaySheet({ date, streaks, onClose }: { date: string; streaks: Streaks; onClose: () => void }) {
     const incrementStreak = useAppStore((s) => s.incrementStreak);
@@ -171,16 +173,22 @@ function DaySheet({ date, streaks, onClose }: { date: string; streaks: Streaks; 
     }, [setBottomBarYielded]);
     const sheet = useRef<SheetHandle>(null);
     const unsetPrayed = useAppStore((s) => s.unsetPrayed);
-    const [before] = useState(() => DAY_ITEMS.map(({ item }) => item).filter((item) => isCompletedOn(streaks[item] ?? emptyStreak(), date)));
+    const [{ items, before }] = useState(() => {
+        const prayed = (item: StreakItem) => isCompletedOn(streaks[item] ?? emptyStreak(), date);
+        // Days from before each Hour was recorded only know that some Hour was prayed.
+        const items = prayed("liturgy_hours") && !DAY_ITEMS.some(({ item }) => isHour(item) && prayed(item))
+            ? [...DAY_ITEMS, { item: "liturgy_hours" as StreakItem, label: "Liturgia das Horas" }]
+            : DAY_ITEMS;
+        return { items, before: items.map(({ item }) => item).filter(prayed) };
+    });
     const [ticked, setTicked] = useState(before);
-    const changed = DAY_ITEMS.map(({ item }) => item).filter((item) => ticked.includes(item) !== before.includes(item));
+    const changed = items.map(({ item }) => item).filter((item) => ticked.includes(item) !== before.includes(item));
 
     const save = () => {
         const put = (item: StreakItem, on: boolean) => on ? incrementStreak(item, date) : unsetPrayed(item, date);
         changed.forEach((item) => put(item, ticked.includes(item)));
         // The Hours' own day follows: any one keeps it.
-        const isHour = (item: StreakItem) => item.startsWith("hour_");
-        if (changed.some(isHour)) put("liturgy_hours", ticked.some(isHour));
+        if (changed.some(isHour)) put("liturgy_hours", ticked.some((item) => isHour(item) || item === "liturgy_hours"));
         sheet.current?.close();
         // Best-effort, as where praying itself is recorded.
         import("@/lib/nostr").then(({ publishStreakToNostr }) => publishStreakToNostr())
@@ -191,7 +199,7 @@ function DaySheet({ date, streaks, onClose }: { date: string; streaks: Streaks; 
         <Sheet ref={sheet} labelledBy="dia-titulo" className="space-y-4" onClose={onClose}>
             <h2 id="dia-titulo" className="text-lg font-bold page-title">{formatDisplayDate(new Date(date + "T12:00"))}</h2>
             <ul>
-                {DAY_ITEMS.map(({ item, label }) => (
+                {items.map(({ item, label }) => (
                     <li key={item}>
                         <label className="flex items-center justify-between gap-3 min-h-11">
                             {label}

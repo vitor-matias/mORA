@@ -350,6 +350,36 @@ describe('queryComplete', () => {
     });
 });
 
+describe('syncSettingsWithNostr', () => {
+    beforeEach(() => {
+        silentRelays.clear();
+        closingRelays.clear();
+        relayPublish.mockReset().mockResolvedValue(undefined);
+        signEvent.mockReset().mockImplementation(async (t: { content: string }) =>
+            ({ ...t, id: 'signed', pubkey: ME, sig: 'sig' }));
+    });
+
+    // An older build's snapshot has no goals: this device keeps its own, and has to hand them on.
+    it('publishes its goals back after adopting settings without them', async () => {
+        useAppStore.setState({
+            shareStreaks: true, fontFamily: 'serif', rosaryMode: 'beginner', weekGoals: { rosary: 3 }, settingsUpdatedAt: 1,
+        });
+        relayQuery.mockReset().mockResolvedValue([{
+            id: 's', pubkey: ME, kind: 30078, created_at: 1000, tags: [['d', 'mora-app-settings']],
+            content: SEALED + JSON.stringify({ settings: { fontFamily: 'sans', rosaryMode: 'beginner' }, updatedAt: 2 }), sig: 's',
+        }]);
+        const { syncSettingsWithNostr } = await import('./nostr');
+
+        await syncSettingsWithNostr();
+
+        expect(useAppStore.getState()).toMatchObject({ fontFamily: 'sans', weekGoals: { rosary: 3 }, settingsUpdatedAt: 2 });
+        const { content } = signEvent.mock.calls.at(-1)![0] as { content: string };
+        expect(JSON.parse(content.slice(SEALED.length))).toEqual({
+            settings: { fontFamily: 'sans', rosaryMode: 'beginner', weekGoals: { rosary: 3 } }, updatedAt: 2,
+        });
+    });
+});
+
 describe('syncFavouritesWithNostr', () => {
     beforeEach(() => {
         silentRelays.clear();

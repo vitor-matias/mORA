@@ -806,6 +806,8 @@ async function doSyncSettings(): Promise<void> {
     if (snapshot && usable && remoteUpdatedAt > state.settingsUpdatedAt) {
         if (!settingsEqual(localSettings, remoteSettings)) {
             state.applySyncedSettings(remoteSettings, remoteUpdatedAt);
+            // An older build's snapshot lacks the goals this device just kept: hand them on.
+            if (complete && !settingsEqual({ ...localSettings, ...remoteSettings }, remoteSettings)) await publishSettingsToNostr();
         }
         return;
     }
