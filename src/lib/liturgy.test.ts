@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatISODate } from './format';
-import { fetchDailyLiturgy } from './liturgy';
+import { fetchDailyLiturgy, getDefaultMassDate } from './liturgy';
 
 const store = new Map<string, string>();
 const day = (offset: number) => {
@@ -45,6 +45,20 @@ describe('fetchDailyLiturgy', () => {
         expect(failing).toHaveBeenCalled();
     });
 
+    it('keeps every Mass of the day, and fetches again a day cached with only one', async () => {
+        store.set(`mora_liturgy_${day(0)}`, JSON.stringify({
+            date: day(0), massDate: day(0), saintOfDay: 'Missa', htmlContent: '<p>Leitura</p>', memories: [],
+        }));
+        const body = mass(day(0));
+        body.data.liturgyWithMemories.masses.push({ title: 'Missa da Noite', date: day(0), text: '<p>Noite</p>' });
+        const fetching = answer(body);
+        vi.stubGlobal('fetch', fetching);
+        const expected = [{ title: 'Missa da Noite', text: '<p>Noite</p>' }];
+        expect((await fetchDailyLiturgy(day(0)))?.otherMasses).toEqual(expected);
+        expect((await fetchDailyLiturgy(day(0)))?.otherMasses).toEqual(expected);
+        expect(fetching).toHaveBeenCalledTimes(1);
+    });
+
     it('drops cached days more than a week ahead, but keeps the one just opened', async () => {
         for (const offset of [-1, 0, 7, 20, 30]) {
             vi.stubGlobal('fetch', answer(mass(day(offset))));
@@ -52,5 +66,21 @@ describe('fetchDailyLiturgy', () => {
         }
         const cached = [...store.keys()].map((k) => k.replace('mora_liturgy_', '')).sort();
         expect(cached).toEqual([day(-1), day(0), day(7), day(30)].sort());
+    });
+});
+
+describe('getDefaultMassDate', () => {
+    it.each([
+        ['2026-12-19T15:59', '2026-12-19'],
+        ['2026-12-19T16:00', '2026-12-20'], // an ordinary Saturday: Sunday's
+        ['2026-12-24T20:59', '2026-12-24'],
+        ['2026-12-24T21:00', '2026-12-25'], // the Night Mass
+        ['2022-12-24T18:00', '2022-12-24'], // Saturdays with a vigil of their own
+        ['2022-12-24T21:00', '2022-12-25'],
+        ['2025-06-28T18:00', '2025-06-28'],
+        ['2026-04-04T21:00', '2026-04-04'], // the Easter Vigil
+        ['2026-05-23T18:00', '2026-05-23'], // Pentecost's
+    ])('at %s is %s', (now, date) => {
+        expect(formatISODate(getDefaultMassDate(new Date(now)))).toBe(date);
     });
 });

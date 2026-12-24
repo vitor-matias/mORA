@@ -5,6 +5,7 @@ import { CheckCircle2, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react
 import { enrichReadingHtml, extractReadings, findGospelEnding, findGospelHeading } from "@/lib/readingHtml";
 import { fetchDailyLiturgy, fetchLiturgicalColorFromCalendar, getDefaultMassDate } from "@/lib/liturgy";
 import type { DailyLiturgy, LiturgicalDayInfo } from "@/lib/liturgy";
+import { dayMasses, defaultMass } from "@/lib/dayMasses";
 import { buildGuidedMassHtml } from "@/lib/massGuide";
 import { resolveMassOrdo } from "@/lib/massOrdo";
 import { useAppStore, isCompletedToday, clampMassMode } from "@/store/app";
@@ -79,17 +80,24 @@ export default function Liturgy() {
     // Masses start). Browsable via the date nav either way.
     const [searchParams, setSearchParams] = useSearchParams();
     const dateParam = searchParams.get('date');
+    const massParam = searchParams.get('missa');
     const [selectedDate, setSelectedDate] = useState(
         () => parseDateParam(dateParam) ?? getDefaultMassDate()
     );
 
-    // Re-sync when ?date= changes while mounted (e.g. an in-app link to
+    // The Mass picked, or named by ?missa= (coming back from its Gospel), for that day only.
+    const [pickedMass, setPickedMass] = useState({ date: dateParam, n: Number(massParam) });
+
+    // Re-sync when ?date= or ?missa= changes while mounted (e.g. an in-app link to
     // another /liturgia?date=…, or back/forward that only swaps the query) —
     // the initializer alone only covers fresh mounts. State adjustment
     // during render, per React docs, instead of an effect (see TabBar).
     const [lastDateParam, setLastDateParam] = useState(dateParam);
-    if (dateParam !== lastDateParam) {
+    const [lastMassParam, setLastMassParam] = useState(massParam);
+    if (dateParam !== lastDateParam || massParam !== lastMassParam) {
         setLastDateParam(dateParam);
+        setLastMassParam(massParam);
+        setPickedMass({ date: dateParam, n: Number(massParam) });
         const d = parseDateParam(dateParam);
         if (d && formatISODate(d) !== formatISODate(selectedDate)) {
             setSelectedDate(d);
@@ -119,6 +127,19 @@ export default function Liturgy() {
     const [dayInfoState, setDayInfoState] = useState<{ dateStr: string; info: LiturgicalDayInfo | null } | null>(null);
     const dayInfo = dayInfoState?.dateStr === selectedDateStr ? dayInfoState.info : null;
 
+    // Which of the day's Masses is shown: the one picked, otherwise the one of
+    // the hour the page was opened, or came back to the foreground, so that the
+    // clock never swaps a text being read.
+    const masses = useMemo(() => (liturgy ? dayMasses(liturgy) : []), [liturgy]);
+    const [openedAt, setOpenedAt] = useState(() => new Date());
+    useDayRollover(
+        () => `${formatISODate(new Date())} ${new Date().getHours()}`,
+        () => setOpenedAt(new Date())
+    );
+    const openingMass = defaultMass(masses, selectedDateStr, openedAt);
+    const mass = masses.find((m) => pickedMass.date === selectedDateStr && m.n === pickedMass.n)
+        ?? masses.find((m) => m.n === openingMass);
+
     // Table of contents
     const articleRef = useRef<HTMLElement>(null);
     const chipsRef = useRef<HTMLElement>(null);
@@ -129,7 +150,7 @@ export default function Liturgy() {
     // A Mass with no text is not a Mass to read: the API has been seen
     // answering with an entry whose body is empty, and `liturgy` alone being
     // truthy then renders an empty article that still counts down to "read".
-    const hasContent = !!liturgy?.htmlContent;
+    const hasContent = !!mass?.html;
 
     // Theme the app to the color of the day being read: browsing another
     // date overrides today's liturgical color for as long as we're here.
@@ -228,7 +249,7 @@ export default function Liturgy() {
     }, [loading, hasContent, canMarkPrayed, readToday, markAsRead]);
 
     const displayHtml = useMemo(() => {
-        if (!liturgy?.htmlContent) return '';
+        if (!liturgy || !mass?.html) return '';
 
         let result: string;
         if (massMode === 'explicada') {
@@ -237,22 +258,24 @@ export default function Liturgy() {
             // branch rather than in a memo of its own — the other two modes
             // never pay for the scan. The calendar entry states it outright;
             // the Mass text and the general rules back it up.
-            const ordo = resolveMassOrdo(
+            // A vigil is its solemnity's, which has both; the calendar entry
+            // is about the day it falls on.
+            const ordo = mass.label === 'Vigília' ? { gloria: true, credo: true } : resolveMassOrdo(
                 selectedDate,
                 dayInfo?.description,
                 dayInfo?.dayName ?? liturgy.saintOfDay,
-                liturgy.htmlContent,
+                mass.html,
             );
-            result = buildGuidedMassHtml(liturgy.htmlContent, ordo);
+            result = buildGuidedMassHtml(mass.html, ordo);
         } else if (massMode === 'missal') {
-            result = liturgy.htmlContent;
+            result = mass.html;
         } else {
-            result = extractReadings(liturgy.htmlContent);
+            result = extractReadings(mass.html);
         }
         return enrichReadingHtml(result);
         // selectedDateStr is the stable identity of selectedDate
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [liturgy, massMode, dayInfo, selectedDateStr]);
+    }, [liturgy, mass, massMode, dayInfo, selectedDateStr]);
 
     // The same object until the text changes: a new one would rewrite the article and drop the players' places.
     const articleHtml = useMemo(() => ({ __html: displayHtml }), [displayHtml]);
@@ -441,6 +464,31 @@ export default function Liturgy() {
         </div>
     );
 
+    // Only on the days with several Masses: Christmas, its eve, All Souls…
+    const massPicker = masses.length > 1 && (
+        <div role="group" aria-label="Missa a mostrar" className="flex w-full gap-1.5">
+            {masses.map(({ n, label }) => (
+                <button
+                    key={n}
+                    type="button"
+                    onClick={() => {
+                        stopScroll();
+                        if (n !== mass?.n) document.querySelectorAll('audio').forEach((a) => a.pause());
+                        setPickedMass({ date: selectedDateStr, n });
+                    }}
+                    aria-pressed={n === mass?.n}
+                    className={`pressable pressable-small flex-1 px-3 py-2 rounded-full text-sm font-medium ${
+                        n === mass?.n
+                            ? 'bg-liturgy-100 dark:bg-liturgy-900/50 text-liturgy-700 dark:text-liturgy-300'
+                            : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'
+                    }`}
+                >
+                    {label}
+                </button>
+            ))}
+        </div>
+    );
+
     // Prev / next day navigation with a native date picker on the label.
     // Each of its render sites (sidebar, mobile toolbar, empty state) mounts
     // its own DateNav instance, which owns its picker input ref internally.
@@ -525,7 +573,7 @@ export default function Liturgy() {
                     That matters most under autoscroll, where the reader has
                     let go of the page. */}
                 {!loading && hasContent && (
-                    <aside className="hidden lg:flex flex-col gap-4 w-72 xl:w-80 shrink-0 sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto pb-4">
+                    <aside className="hidden lg:flex flex-col gap-4 w-72 xl:w-80 shrink-0 sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto pb-4 *:shrink-0">
                         {/* The page's title, which from lg lives here rather
                             than in a header bar above the reading. */}
                         <div className="flex items-center gap-3 min-w-0">
@@ -546,6 +594,7 @@ export default function Liturgy() {
                         {dateCard}
                         {saintCard}
 
+                        {massPicker}
                         {filterButton}
 
                         {sections.length > 0 && (
@@ -600,7 +649,10 @@ export default function Liturgy() {
                                 isn't duplicated here: the floating pill is
                                 always on screen below lg and does the same job,
                                 and three modes need the full width. */}
-                            <div className="lg:hidden mb-6">{filterButton}</div>
+                            <div className="lg:hidden mb-6 space-y-3">
+                                {massPicker}
+                                {filterButton}
+                            </div>
 
                             {/* Reading article */}
                             <article
@@ -617,7 +669,8 @@ export default function Liturgy() {
                             >
                                 <div dangerouslySetInnerHTML={articleHtml} />
                                 {audioSlots.map(({ part, label, slot }) => {
-                                    const src = hourAudioUrl(import.meta.env.VITE_AUDIO_BASE_URL, selectedDateStr, 'missa', part);
+                                    const src = hourAudioUrl(import.meta.env.VITE_AUDIO_BASE_URL, selectedDateStr, 'missa',
+                                        mass && mass.n > 1 ? `${mass.n}-${part}` : part);
                                     // shortcut: switching mode rebuilds the text, so a reading being played is stopped, not carried over.
                                     return src && createPortal(<HourAudio src={src} label={label} className="my-3" events={pauseOthers} />, slot, src);
                                 })}
@@ -625,7 +678,7 @@ export default function Liturgy() {
                                     people's answer comes next. */}
                                 {praySlot && massMode === 'leituras' && createPortal(
                                     <Link
-                                        to={`/liturgia/evangelho?date=${selectedDateStr}`}
+                                        to={`/liturgia/evangelho?date=${selectedDateStr}&missa=${mass?.n ?? 1}`}
                                         className="pressable pressable-card my-5 surface rounded-3xl px-5 py-4 flex items-center gap-3 [font-family:var(--font-ui)]"
                                     >
                                         <span className="flex-1 min-w-0">

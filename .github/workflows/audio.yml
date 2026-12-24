@@ -1,7 +1,7 @@
 name: Generate prayer audio
 
-# The Hours and the Mass readings of the day (nightly; on Saturdays also
-# Sunday's readings) and, only when asked for by hand, the Terço and
+# The Hours and the readings of the day's Masses (nightly; on Saturdays also
+# Sunday's readings, on 24 December Christmas's) and, only when asked for by hand, the Terço and
 # Coroas: read by fish.audio (scripts/audio) and kept in a private Cloudflare R2
 # bucket. Sections already there are not requested again. Recordings are kept
 # until the bucket nears the free 10 GB; then the oldest days are deleted (the
