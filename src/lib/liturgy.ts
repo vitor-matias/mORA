@@ -155,7 +155,12 @@ function withOneCompletasPrayer(liturgy: DailyLiturgy): DailyLiturgy {
                 const celebrated = new Date(`${liturgy.date}T00:00:00`);
                 if (/Vésp\. I$/.test(part.title)) celebrated.setDate(celebrated.getDate() + 1);
                 const sunday = celebrated.getDay() === 0;
-                return { ...part, verses: part.verses.map((v) => ({ ...v, text: onePrayer(v.text, sunday) })) };
+                // Matched on the whole part, as the prayers could be split across verses.
+                const verses = [...part.verses].sort((a, b) => a.order - b.order);
+                const joined = verses.map((v) => v.text).join('');
+                const text = onePrayer(joined, sunday);
+                // shortcut: a changed part becomes one verse, dropping later verses' audio_url; Compline has been one verse.
+                return text === joined ? part : { ...part, verses: [{ ...verses[0], text }] };
             }),
         })),
     };
