@@ -5,6 +5,7 @@ The output holds copyrighted liturgical text: data/liturgy/ is git ignored.
 """
 
 import argparse
+import datetime
 import json
 import re
 import sys
@@ -500,6 +501,14 @@ def mass(day: dict, date: str) -> Iterator[dict]:
         raise ValueError("; ".join(errors))
 
 
+def one_prayer(html: str, sunday: bool) -> str:
+    """Keep one of the two closing prayers some Completas print (see onePrayer in src/lib/liturgy.ts)."""
+    return re.sub(
+        r"(<h3\b[^>]*>(?:<[^>]*>|\s)*Oração(?:<[^>]*>|\s)*</h3>)([\s\S]*?)<p\b[^>]*>\s*<span[^>]*>\s*"
+        r"Nas solenidades que não coincidem com o domingo:(?:\s|<br\s*/?>)*</span>(?:\s*</p>\s*<p\b[^>]*>)?([\s\S]*?</p>)",
+        lambda m: m[1] + (m[2] if sunday else f"<p>{m[3]}"), html, count=1, flags=re.I)
+
+
 def build(day: dict, date: str, hour: str = "laudes") -> dict:
     confirmed_masses(day, date)
     parts = {p["title"]: p for p in day["memories"][0]["parts"]}
@@ -510,6 +519,11 @@ def build(day: dict, date: str, hour: str = "laudes") -> dict:
             raise ValueError(f'the feed has no "{titles[0]}" for {date}')
         chosen.append(title)
     htmls = {t: "".join(v["text"] for v in sorted(parts[t]["verses"], key=lambda v: v["order"] or 0)) for t in chosen}
+    if hour == "completas":
+        # After first Vespers the day celebrated is tomorrow.
+        eve = chosen[0].endswith("Vésp. I")
+        sunday = (datetime.date.fromisoformat(date) + datetime.timedelta(days=eve)).weekday() == 6
+        htmls = {t: one_prayer(h, sunday) for t, h in htmls.items()}
     # The Gloria as the Hour prints it anywhere (Invitatory and Laudes are one Hour), for the psalms that lack it.
     gloria = next((g for g in map(printed_gloria, htmls.values()) if g), DOXOLOGY)
     sections = []
