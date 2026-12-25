@@ -37,8 +37,8 @@ bed:
   fade: 2
 
 bell:                      # each Hour its own, struck once
-  sound: {leitura: assets/bell-leitura.mp3, laudes: assets/bell-laudes.mp3, tercia: assets/bell-tercia.mp3,
-          sexta: assets/bell-sexta.mp3, noa: assets/bell-noa.mp3, vesperas: assets/bell-vesperas.mp3,
+  sound: {leitura: assets/bell-leitura.mp3, laudes: assets/bell-laudes.mp3,
+          sexta: assets/bell-sexta.mp3, vesperas: assets/bell-vesperas.mp3,
           completas: assets/bell-completas.mp3, vesperas-i: assets/bell-vesperas.mp3}
   toll: assets/bell-toll.mp3  # All Souls' Day: this, once, in place of the Hour's bell
   before: [Primeira leitura, Leitura breve, Cântico evangélico]
@@ -61,8 +61,7 @@ show:
   email: vitor@xorbitor.com  # public, in the feed
   description: >-
     A Liturgia das Horas, a oração da Igreja ao longo do dia, rezada em português de Portugal. Todos os dias, cada
-    Hora sai à sua hora: Laudes às 6h, Tércia às 9h, Sexta ao meio-dia, Noa às 15h, Vésperas às 18h e Completas às
-    21h. O Ofício de Leitura sai de manhã, para rezar a qualquer hora. Salmos, leituras e orações do dia, com tempo
+    Hora sai à sua hora: Laudes às 6h, a Hora Intermédia ao meio-dia, Vésperas às 18h e Completas às 21h. O Ofício de Leitura sai de manhã, para rezar a qualquer hora. Salmos, leituras e orações do dia, com tempo
     para rezar e não só ouvir. A voz é gerada por inteligência artificial. Sinos e órgão: Versilian Community Sample
     Library (CC0).
 
@@ -71,12 +70,12 @@ show:
   language: pt-PT
   category: [Religion & Spirituality, Christianity]
   cover: assets/cover.jpg  # square, 1400 to 3000 px
-  covers: {leitura: assets/cover-leitura.jpg, laudes: assets/cover-laudes.jpg, tercia: assets/cover-tercia.jpg,
-           sexta: assets/cover-sexta.jpg, noa: assets/cover-noa.jpg, vesperas: assets/cover-vesperas.jpg,
+  covers: {leitura: assets/cover-leitura.jpg, laudes: assets/cover-laudes.jpg,
+           sexta: assets/cover-sexta.jpg, vesperas: assets/cover-vesperas.jpg,
            completas: assets/cover-completas.jpg, vesperas-i: assets/cover-vesperas.jpg}  # each Hour's own, on its episodes
   keep_days: 30            # how far back the feed goes
   feed: https://oremus.pt/feed.xml  # served by workers/site, which shows an episode only from its time
   # The whole feed is still public at audio/podcast/feed.xml in the bucket (publish.py reads it from there), and
   # shows each Hour once it is uploaded: subscribe to the address above, never that one.
   # When each Hour is published, in Lisbon. Quoted: YAML would read 07:00 as a number.
-  times: {laudes: "06:00", leitura: "06:01", tercia: "09:00", sexta: "12:00", noa: "15:00", vesperas: "18:00", vesperas-i: "18:00", completas: "21:00"}
+  times: {laudes: "06:00", leitura: "06:01", sexta: "12:00", vesperas: "18:00", vesperas-i: "18:00", completas: "21:00"}

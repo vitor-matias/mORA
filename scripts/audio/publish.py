@@ -35,7 +35,7 @@ for prefix, uri in (("itunes", ITUNES), ("podcast", PODCAST), ("atom", ATOM)):
 CHAPTERS_TYPE = "application/json+chapters"
 LISBON = ZoneInfo("Europe/Lisbon")
 # In the order they are prayed, which is the order they are listed in.
-NAMES = {"leitura": "Ofício de Leitura", "laudes": "Laudes", "tercia": "Tércia", "sexta": "Sexta", "noa": "Noa",
+NAMES = {"leitura": "Ofício de Leitura", "laudes": "Laudes", "sexta": "Hora Intermédia",
          "vesperas": "Vésperas", "completas": "Completas",
          "vesperas-i": "Vésperas I"}  # last, so that adding it moved no published date
 GOSPEL_CANTICLES = {"laudes": "Benedictus (Lc 1, 68-79)", "vesperas": "Magnificat (Lc 1, 46-55)",
@@ -114,7 +114,7 @@ def hour_name(liturgy: dict, hour: str) -> str:
 
 
 # The Hour as the app opens it from a link, whose routes come after "#/" (the "hora" a reminder opens, in pages/LiturgiaHoras.tsx).
-APP_HOURS = {"leitura": "oficio", "tercia": "intermedia", "sexta": "intermedia", "noa": "intermedia"}
+APP_HOURS = {"leitura": "oficio", "sexta": "intermedia"}
 
 
 def notes(liturgy: dict, day: str, hour: str, link: str) -> str:
@@ -208,10 +208,16 @@ def published_at(day: str, hour: str, show: dict) -> datetime:
 def feed(items: list[ET.Element], config: dict) -> bytes:
     """The whole feed: the newest first, each Hour once (the last given wins), as far back as keep_days."""
     show, folder = config["show"], f"{config['audio_base'].rstrip('/')}/audio/podcast"
+    # Tércia and Noa are no longer episodes, and those already published leave the feed.
+    items = [item for item in items if not (item.findtext("guid") or "").endswith((":tercia", ":noa"))]
     for item in items:  # episodes published before the times changed are dated again
         match = re.fullmatch(r"oremus:(\d{4}-\d\d-\d\d):([\w-]+)", item.findtext("guid") or "")
         if match and match[2] in show["times"]:
             day, hour = match.groups()
+            if hour == "sexta":  # published as "Sexta" before
+                for field in (item.find("title"), item.find("description")):
+                    if field is not None:
+                        field.text = re.sub(r"^Sexta (?=–)", "Hora Intermédia ", field.text or "")
             item.find("pubDate").text = format_datetime(published_at(day, hour, show))
             if cover := asset(config, "show", "covers", hour):
                 image = item.find(f"{{{ITUNES}}}image")
