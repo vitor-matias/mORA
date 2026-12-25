@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import daily  # noqa: E402
 import from_liturgy  # noqa: E402
 import r2  # noqa: E402
-from from_liturgy import DOXOLOGY, build, sections_from_html, verses  # noqa: E402
+from from_liturgy import DOXOLOGY, build, one_prayer, sections_from_html, verses  # noqa: E402
 
 RED = '<span style="color: #ff0000;">{}</span>'.format
 
@@ -503,7 +503,7 @@ def test_office_of_readings_has_no_invitatory_opens_with_its_invocation_and_keep
 
 
 def test_a_long_paragraph_is_cut_at_sentence_ends():
-    from from_liturgy import split_long
+    from from_liturgy import split_long, one_prayer
     text = " ".join(f"Frase número {i} do texto." for i in range(80))
     chunks = split_long(text)
     assert len(chunks) > 1 and all(len(c) < 700 for c in chunks) and " ".join(chunks) == text
@@ -521,7 +521,7 @@ def test_completas_leaves_out_the_marian_antiphons_which_the_season_chooses():
 
 
 def test_every_closing_prayer_is_answered_amen():
-    from from_liturgy import number
+    from from_liturgy import number, one_prayer
     html = f"<h3>{RED('Oração')}</h3><p>Iluminai. Por Cristo nosso Senhor.</p><p>{RED('V.')} Boa noite.<br />{RED('R.')} Amen.</p>"
     blocks = sections_from_html(html, "Completas")
     assert [k for k, _ in blocks] == ["oremos", "prayer", "amen", "prayer"]  # the second already ends with the printed response
@@ -530,13 +530,13 @@ def test_every_closing_prayer_is_answered_amen():
 
 
 def test_a_citation_is_never_cut_in_two():
-    from from_liturgy import split_long
+    from from_liturgy import split_long, one_prayer
     text = " ".join(["Uma frase comprida do texto lido em voz alta."] * 13) + " Deus amou o mundo (cf. Jo 3, 16. 18) e deu-nos o Filho. " + " ".join(["Outra frase."] * 30)
     assert any("(cf. Jo 3, 16. 18)" in c for c in split_long(text))
 
 
 def test_cuts_avoid_abbreviations_closing_quotes_and_a_lone_citation():
-    from from_liturgy import split_long
+    from from_liturgy import split_long, one_prayer
     filler = " ".join(["Uma frase comprida do texto lido em voz alta."] * 12)
     for tail, whole in (
         (" Como ensina S. Paulo aos Romanos, a fé vem da escuta.", "S. Paulo"),
@@ -696,3 +696,10 @@ def test_psalms_after_the_hymn_without_their_heading():
     html = (f"<h3>{RED('Hino')}</h3><p>Luz.</p><p>{RED('Ant. 1')} Um.</p><p>{RED('Salmo 17')}</p><p>a *<br />b.</p><p>{RED('Ant.')} Um.</p>"
             f"<p>{RED('Ant. 2')} Dois.</p><p>{RED('II')}</p><p>c *<br />d.</p><p>{RED('Ant.')} Dois.</p>")
     assert [k for k, _ in sections_from_html(html, "Ofício de Leitura")] == ["hymn", *["antiphon", "psalm", "doxology", "antiphon"] * 2]
+
+
+def test_one_prayer_keeps_only_the_prayer_of_the_day():
+    html = ('<h3><span>Oração</span></h3><p>Primeira.</p><p><span>Nas solenidades que não coincidem com o domingo:'
+            '<br /> </span>Visitai.</p>')
+    assert one_prayer(html, True) == '<h3><span>Oração</span></h3><p>Primeira.</p>'
+    assert one_prayer(html, False) == '<h3><span>Oração</span></h3><p>Visitai.</p>'

@@ -135,12 +135,43 @@ export function getDefaultMassDate(now: Date = new Date()): Date {
     return now;
 }
 
+// Some Completas print both closing prayers, the second under "Nas solenidades
+// que não coincidem com o domingo:". Only one is prayed.
+export function onePrayer(html: string, sunday: boolean): string {
+    return html.replace(
+        /(<h3\b[^>]*>(?:<[^>]*>|\s)*Oração(?:<[^>]*>|\s)*<\/h3>)([\s\S]*?)<p\b[^>]*>\s*<span[^>]*>\s*Nas solenidades que não coincidem com o domingo:(?:\s|<br\s*\/?>)*<\/span>(?:\s*<\/p>\s*<p\b[^>]*>)?([\s\S]*?<\/p>)/i,
+        (_, heading: string, first: string, second: string) => heading + (sunday ? first : `<p>${second}`),
+    );
+}
+
+function withOneCompletasPrayer(liturgy: DailyLiturgy): DailyLiturgy {
+    return {
+        ...liturgy,
+        memories: liturgy.memories.map((memory) => ({
+            ...memory,
+            parts: memory.parts.map((part) => {
+                if (!part.title.startsWith('Compl')) return part;
+                // After first Vespers the day celebrated is tomorrow.
+                const celebrated = new Date(`${liturgy.date}T00:00:00`);
+                if (/Vésp\. I$/.test(part.title)) celebrated.setDate(celebrated.getDate() + 1);
+                const sunday = celebrated.getDay() === 0;
+                return { ...part, verses: part.verses.map((v) => ({ ...v, text: onePrayer(v.text, sunday) })) };
+            }),
+        })),
+    };
+}
+
 /**
  * Resolves the day's liturgy, or null when the API genuinely has no Mass
  * for that date. Network/API failures are thrown, so callers can tell an
  * outage apart from an empty day.
  */
 export async function fetchDailyLiturgy(dateStr: string): Promise<DailyLiturgy | null> {
+    const liturgy = await fetchSourceLiturgy(dateStr);
+    return liturgy && withOneCompletasPrayer(liturgy);
+}
+
+async function fetchSourceLiturgy(dateStr: string): Promise<DailyLiturgy | null> {
     const cached = readLiturgyCache(dateStr);
     if (cached) return cached;
 

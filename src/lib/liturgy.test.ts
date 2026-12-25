@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatISODate } from './format';
-import { fetchDailyLiturgy, getDefaultMassDate } from './liturgy';
+import { fetchDailyLiturgy, getDefaultMassDate, onePrayer } from './liturgy';
 
 const store = new Map<string, string>();
 const day = (offset: number) => {
@@ -82,5 +82,41 @@ describe('getDefaultMassDate', () => {
         ['2026-05-23T18:00', '2026-05-23'], // Pentecost's
     ])('at %s is %s', (now, date) => {
         expect(formatISODate(getDefaultMassDate(new Date(now)))).toBe(date);
+    });
+});
+
+describe('onePrayer', () => {
+    const heading = '<h3><span style="color: #ff0000;">Oração</span></h3>';
+    const rubric = '<span style="color: #ff0000;">Nas solenidades que não coincidem com o domingo:';
+    const end = '<p>V. O Senhor</p>';
+    // The two shapes the source has been seen to use: rubric alone, or sharing the prayer's paragraph.
+    const shapes = [
+        `${heading}<p class="p1">Primeira.</p>\n<p class="p1">${rubric}</span></p>\n<p class="p2">Visitai.</p>\n${end}`,
+        `${heading}<p>Primeira.</p>\n<p>&nbsp;</p>\n<p class="p5">${rubric}<br />\n </span>Visitai.</p>\n${end}`,
+    ];
+    it.each(shapes)('keeps only the prayer of the day', (html) => {
+        const sunday = onePrayer(html, true);
+        expect(sunday).toContain('Primeira.');
+        expect(sunday).not.toMatch(/Visitai|solenidades/);
+        const solemnity = onePrayer(html, false);
+        expect(solemnity).toContain('Visitai.');
+        expect(solemnity).not.toMatch(/Primeira|solenidades/);
+        expect(solemnity).toContain(end);
+    });
+});
+
+describe('fetchDailyLiturgy Completas', () => {
+    afterEach(() => { vi.unstubAllGlobals(); });
+    const text = '<h3><span>Oração</span></h3><p>Primeira.</p><p><span>Nas solenidades que não coincidem com o domingo:</span></p><p>Visitai.</p>';
+    it.each([
+        ['2026-12-25', 'Compl. dep. Vésp. II', 'Visitai.'],
+        ['2026-12-26', 'Compl. dep. Vésp. I', 'Primeira.'],
+    ])('on %s (%s) prays only %s', async (date, title, prayer) => {
+        const day = { date, masses: [{ title: 'x', date, text: '' }], memories: [{ parts: [{ title, order: 1, verses: [{ id: '1', order: 1, text }] }] }] };
+        vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {}, key: () => null, length: 0 });
+        vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ data: { liturgyWithMemories: day } }) }));
+        const html = (await fetchDailyLiturgy(date))!.memories[0].parts[0].verses[0].text;
+        expect(html).toContain(prayer);
+        expect(html).not.toContain(prayer === 'Visitai.' ? 'Primeira.' : 'Visitai.');
     });
 });
