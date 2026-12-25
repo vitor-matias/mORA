@@ -319,7 +319,7 @@ def test_the_seasons_that_change_the_sounds():
     assert [master.season(d, h) for d, h in [
         ("2026-11-28", "laudes"), ("2026-11-28", "vesperas"), ("2026-12-24", "laudes"), ("2026-12-24", "vesperas"),
         ("2027-02-10", "laudes"), ("2027-03-25", "laudes"), ("2027-03-25", "vesperas"), ("2027-03-27", "completas"),
-        ("2027-03-28", "laudes"), ("2026-11-02", "tercia")]] == [
+        ("2027-03-28", "laudes"), ("2026-11-02", "sexta")]] == [
         None, "advent", "advent", None, "lent", "lent", "triduum", "triduum", None, "dead"]
 
 
@@ -327,7 +327,7 @@ def test_each_hour_has_its_bell_and_only_laudes_and_vesperas_the_organ():
     config = master.load_config()
     ordinary = master.for_hour(config, "2027-01-20", "laudes")
     assert ordinary["bell"]["sound"].endswith("bell-laudes.mp3") and ordinary["intro"]["bed"].endswith("intro-laudes.mp3")
-    assert master.for_hour(config, "2027-01-20", "tercia")["intro"]["bed"] is None
+    assert master.for_hour(config, "2027-01-20", "sexta")["intro"]["bed"] is None
     assert master.for_hour(config, "2026-12-21", "laudes")["intro"]["bed"] is None  # Advent
     assert master.for_hour(config, "2027-03-26", "laudes")["bell"]["sound"] is None  # Good Friday
     dead = master.for_hour(config, "2026-11-02", "laudes")
@@ -340,11 +340,11 @@ def test_each_hour_is_published_at_its_time():
     assert set(show["times"]) == set(publish.NAMES)
     assert [publish.format_datetime(publish.published_at(d, h, show)) for d, h in [
         ("2026-12-15", "completas"), ("2026-07-15", "completas"), ("2026-12-15", "leitura"), ("2026-12-15", "laudes")]] == [
-        "Tue, 15 Dec 2026 21:00:06 +0000", "Wed, 15 Jul 2026 21:00:06 +0100",
+        "Tue, 15 Dec 2026 21:00:04 +0000", "Wed, 15 Jul 2026 21:00:04 +0100",
         "Tue, 15 Dec 2026 06:01:00 +0000", "Tue, 15 Dec 2026 06:00:01 +0000"]  # Laudes published before Leitura
     # An episode published at midnight before the times changed is dated again.
     old = publish.published_items(publish.feed([item("2026-12-15", "completas")], config))[0]
-    assert old.findtext("pubDate") == "Tue, 15 Dec 2026 21:00:06 +0000"
+    assert old.findtext("pubDate") == "Tue, 15 Dec 2026 21:00:04 +0000"
 
 
 def test_the_first_vespers_sounds_and_is_dated_like_vespers():
@@ -377,3 +377,17 @@ def test_the_first_vespers_becomes_an_episode_of_its_own(tmp_path, monkeypatch):
     assert built.findtext("title") == "Vésperas I – Domingo V"
     assert built.findtext("guid") == "oremus:2026-02-07:vesperas-i"
     assert "?hora=vesperas-i\n" in built.findtext("description")
+
+
+def test_the_feed_keeps_only_the_hora_intermedia_of_the_little_hours():
+    def old(hour, name):
+        item = ET.Element("item")
+        for tag, text in (("guid", f"oremus:2026-12-15:{hour}"), ("pubDate", ""), ("title", f"{name} – Dia"),
+                          ("description", f"{name} – terça\nSexta-feira")):
+            ET.SubElement(item, tag).text = text
+        return item
+
+    items = [old("tercia", "Tércia"), old("sexta", "Sexta"), old("noa", "Noa")]
+    kept = publish.published_items(publish.feed(items, master.load_config()))
+    assert [(i.findtext("title"), i.findtext("description")) for i in kept] == [
+        ("Hora Intermédia – Dia", "Hora Intermédia – terça\nSexta-feira")]
