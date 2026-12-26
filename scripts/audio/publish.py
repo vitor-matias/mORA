@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 import r2
 from from_liturgy import HOURS, confirmed_masses, fetch, parse, rubric, spoken, two_vespers, write_json
 from generate_audio import REPO_ROOT
-from master import CONFIG, ERRORS, asset, download, ffmpeg, load_config, master_hour
+from master import CONFIG, ERRORS, asset, download, ffmpeg, liturgical_year, load_config, master_hour
 
 ITUNES = "http://www.itunes.com/dtds/podcast-1.0.dtd"
 PODCAST = "https://podcastindex.org/namespace/1.0"
@@ -237,6 +237,9 @@ def feed(items: list[ET.Element], config: dict) -> bytes:
                     if field is not None:
                         field.text = re.sub(r"^Sexta (?=–)", "Hora Intermédia ", field.text or "")
             item.find("pubDate").text = format_datetime(published_at(day, hour, show))
+            number = liturgical_year(day, hour) - 2026  # a season for each liturgical year, the first from Advent 2026
+            if number > 0 and item.find(f"{{{ITUNES}}}season") is None:
+                ET.SubElement(item, f"{{{ITUNES}}}season").text = str(number)
             if cover := asset(config, "show", "covers", hour):
                 image = item.find(f"{{{ITUNES}}}image")
                 if image is None:
