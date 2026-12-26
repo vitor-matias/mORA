@@ -402,3 +402,9 @@ def test_descriptions_are_html_once_however_often_the_feed_is_made():
     assert publish.published_items(first)[0].findtext("description") == (
         "<p>Laudes &amp; &lt;a&gt;</p><p>Nesta Hora:</p><ul><li>Salmo 1</li></ul>")
     assert publish.feed(publish.published_items(first), config) == first
+
+
+@pytest.mark.parametrize("before, after", [("", ""), ("", "."), ("(", ")."), ("&quot;", "&quot;."), ("«", "»,"), ("&lt;", "&gt;")])
+def test_a_link_leaves_out_what_surrounds_it(before, after):
+    url = "https://oremus.pt/#/x?a=1&amp;b=2"
+    assert publish.as_html(publish.html.unescape(f"Abra {before}{url}{after}")) == f'<p>Abra {before}<a href="{url}">{url}</a>{after}</p>'
