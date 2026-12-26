@@ -56,11 +56,22 @@ def easter(year: int) -> date:
     return date(year, month, day + 1)
 
 
+def first_advent(year: int) -> date:
+    """The first Sunday of Advent: the Sunday on or before 3 December."""
+    return date(year, 12, 3) - timedelta((date(year, 12, 3).weekday() + 1) % 7)
+
+
+def liturgical_year(day: str, hour: str) -> int:
+    """The year an Hour belongs to, named for the one it ends in: it begins with the First Vespers of Advent."""
+    d = date.fromisoformat(day) + timedelta(hour in EVENING)
+    return d.year + (d >= first_advent(d.year))
+
+
 def season(day: str, hour: str) -> str | None:
     """The season whose rules change an Hour's sounds: advent, lent, triduum, dead (All Souls' Day), or None."""
     d, evening = date.fromisoformat(day), hour in EVENING
     thursday = easter(d.year) - timedelta(3)
-    advent = date(d.year, 12, 3) - timedelta((date(d.year, 12, 3).weekday() + 1) % 7)  # the Sunday on or before 3 December
+    advent = first_advent(d.year)
     if (d.month, d.day) == (11, 2):
         return "dead"
     if thursday < d < easter(d.year) or d == thursday and evening:  # from the Mass of the Lord's Supper to the Vigil

@@ -323,6 +323,20 @@ def test_the_seasons_that_change_the_sounds():
         None, "advent", "advent", None, "lent", "lent", "triduum", "triduum", None, "dead"]
 
 
+def test_each_liturgical_year_is_a_season_of_the_podcast():
+    config = master.load_config()
+
+    def seasons(day, hour):
+        first = publish.feed([item(day, hour)], config)
+        assert publish.feed(publish.published_items(first), config) == first  # once, however often the feed is made
+        return [s.text for s in publish.published_items(first)[0].findall(f"{{{publish.ITUNES}}}season")]
+
+    assert [seasons(d, h) for d, h in [
+        ("2026-11-28", "laudes"), ("2026-11-28", "vesperas"), ("2026-11-29", "laudes"), ("2026-12-31", "completas"),
+        ("2027-11-27", "sexta"), ("2027-11-27", "completas"), ("2027-11-28", "leitura")]] == [
+        [], ["1"], ["1"], ["1"], ["1"], ["2"], ["2"]]
+
+
 def test_each_hour_has_its_bell_and_only_laudes_and_vesperas_the_organ():
     config = master.load_config()
     ordinary = master.for_hour(config, "2027-01-20", "laudes")
