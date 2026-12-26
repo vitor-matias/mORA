@@ -212,7 +212,7 @@ def as_html(text: str) -> str:
         return text  # an episode already published this way
     out = []
     # A link ends before a quote, a bracket or the punctuation after it; the only entity inside one is &amp;.
-    link = r"https://(?:[^\s&]|&amp;)+(?<![.,:;!?)»”])"
+    link = r"https://(?:[^\s&]|&amp;)+(?<![.,:;!?…)\]}»”’])"
     for block in re.sub(link, r'<a href="\g<0>">\g<0></a>', html.escape(text)).split("\n\n"):
         first, *rest = block.split("\n")
         out.append(f"<p>{first}</p>")
