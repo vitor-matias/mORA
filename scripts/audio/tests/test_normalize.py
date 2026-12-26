@@ -35,6 +35,7 @@ HOUR = {
     ("Quem é? * Sou eu", "Quem é?... Sou eu"),
     ("Glória ao Pai...", DOXOLOGY),
     ("Glória ao Pai…", DOXOLOGY),
+    ("Refugio-me no refúgio; refugio.", "Refugío-me no refúgio; refugío."),
     ("[De pé] Rezemos (T. P. Aleluia).\n\n  Ámen", "Rezemos. Ámen"),
     ("Diz-nos:  salvai-me à, á â ã ç é ê í ó ô õ ú", "Diz-nos: salvai-me à, á â ã ç é ê í ó ô õ ú"),
 ])
