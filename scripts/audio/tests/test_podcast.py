@@ -208,9 +208,10 @@ def test_an_hour_becomes_an_episode(tmp_path, monkeypatch, capsys, with_sounds):
 
     items = publish.published_items((public / "audio/podcast/feed.xml").read_bytes())
     assert [i.findtext("guid") for i in items] == ["oremus:2026-12-15:laudes", "oremus:2026-12-14:laudes"]
-    lines = items[0].findtext("description").split("\n")
-    assert lines[1] == "Terça-feira" and lines[-2].endswith("https://oremus.pt/#/liturgia-horas?hora=laudes")
-    assert lines[-1] == "Voz gerada por inteligência artificial."
+    description = items[0].findtext("description")
+    assert "<p>Terça-feira</p><p>Nesta Hora:</p><ul><li>Benedictus (Lc 1, 68-79)</li></ul>" in description
+    assert description.endswith('<a href="https://oremus.pt/#/liturgia-horas?hora=laudes">https://oremus.pt/#/liturgia-horas?hora=laudes</a></p>'
+                                "<p>Voz gerada por inteligência artificial.</p>")
     channel = ET.fromstring((public / "audio/podcast/feed.xml").read_bytes()).find("channel")
     assert channel.findtext(f"{{{publish.ITUNES}}}owner/{{{publish.ITUNES}}}email") == config["show"]["email"]
     enclosure = items[0].find("enclosure")
@@ -390,4 +391,20 @@ def test_the_feed_keeps_only_the_hora_intermedia_of_the_little_hours():
     items = [old("tercia", "Tércia"), old("sexta", "Sexta"), old("noa", "Noa")]
     kept = publish.published_items(publish.feed(items, master.load_config()))
     assert [(i.findtext("title"), i.findtext("description")) for i in kept] == [
-        ("Hora Intermédia – Dia", "Hora Intermédia – terça\nSexta-feira")]
+        ("Hora Intermédia – Dia", "<p>Hora Intermédia – terça</p><p>Sexta-feira</p>")]
+
+
+def test_descriptions_are_html_once_however_often_the_feed_is_made():
+    old = item("2026-12-15")
+    ET.SubElement(old, "description").text = "Laudes & <a>\n\nNesta Hora:\nSalmo 1"
+    config = master.load_config()
+    first = publish.feed([old], config)
+    assert publish.published_items(first)[0].findtext("description") == (
+        "<p>Laudes &amp; &lt;a&gt;</p><p>Nesta Hora:</p><ul><li>Salmo 1</li></ul>")
+    assert publish.feed(publish.published_items(first), config) == first
+
+
+@pytest.mark.parametrize("before, after", [("", ""), ("", "."), ("(", ")."), ("[", "]."), ("“", "”…"), ("&quot;", "&quot;."), ("«", "»,"), ("&lt;", "&gt;")])
+def test_a_link_leaves_out_what_surrounds_it(before, after):
+    url = "https://oremus.pt/#/x?a=1&amp;b=2"
+    assert publish.as_html(publish.html.unescape(f"Abra {before}{url}{after}")) == f'<p>Abra {before}<a href="{url}">{url}</a>{after}</p>'
