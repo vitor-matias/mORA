@@ -11,6 +11,7 @@ The feed is its own record: an episode is added to the one already published, or
 
 import argparse
 import hashlib
+import html
 import json
 import os
 import re
@@ -205,6 +206,21 @@ def published_at(day: str, hour: str, show: dict) -> datetime:
     return at + timedelta(seconds=list(NAMES).index(hour))
 
 
+def as_html(text: str) -> str:
+    """A description as apps read it: as HTML, where a new line is only a space. Lines after one ending in ":" are its list."""
+    if text.startswith("<p>"):
+        return text  # an episode already published this way
+    out = []
+    for block in re.sub(r"https://\S+", r'<a href="\g<0>">\g<0></a>', html.escape(text)).split("\n\n"):
+        first, *rest = block.split("\n")
+        out.append(f"<p>{first}</p>")
+        if first.endswith(":") and rest:
+            out.append(f"<ul>{''.join(f'<li>{line}</li>' for line in rest)}</ul>")
+        else:
+            out += [f"<p>{line}</p>" for line in rest]
+    return "".join(out)
+
+
 def feed(items: list[ET.Element], config: dict) -> bytes:
     """The whole feed: the newest first, each Hour once (the last given wins), as far back as keep_days."""
     show, folder = config["show"], f"{config['audio_base'].rstrip('/')}/audio/podcast"
@@ -224,6 +240,9 @@ def feed(items: list[ET.Element], config: dict) -> bytes:
                 if image is None:
                     image = ET.SubElement(item, f"{{{ITUNES}}}image")
                 image.set("href", f"{folder}/cover-{hour}{cover.suffix}")
+    for item in items:
+        if (description := item.find("description")) is not None:
+            description.text = as_html(description.text or "")
     when = {id(item): parsedate_to_datetime(item.findtext("pubDate")) for item in items}
     kept = sorted({item.findtext("guid"): item for item in items}.values(), key=lambda i: when[id(i)], reverse=True)
     if kept:
@@ -239,7 +258,7 @@ def feed(items: list[ET.Element], config: dict) -> bytes:
 
     add("title", show["title"])
     add("link", show["link"])
-    add("description", show["description"])
+    add("description", as_html(show["description"].strip()))
     add("language", show["language"])
     add(f"{{{ATOM}}}link", href=show["feed"], rel="self", type="application/rss+xml")
     add(f"{{{ITUNES}}}author", show["author"])
