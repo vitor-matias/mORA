@@ -23,6 +23,8 @@ def normalize_pt_liturgy(raw_text: str) -> str:
     # Mediation asterisk: replaces a preceding comma or stop, so no ",..." results.
     text = re.sub(r"[.,;:]?[ \t]*\*\s*", "... ", text)
     text = re.sub(r"Glória ao Pai(?:\.\.\.|…)", DOXOLOGY, text)
+    # The verb (stress on "gi"); the noun "refúgio" has its own accent and is left alone.
+    text = re.sub(r"\b([Rr])efugio\b", r"\1efugío", text)
     text = re.sub(r"\s+", " ", text)
     text = re.sub(r" (?=[,.;:!?])", "", text)
     return text.strip()
