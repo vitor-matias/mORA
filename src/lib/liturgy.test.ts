@@ -112,7 +112,10 @@ describe('fetchDailyLiturgy Completas', () => {
         ['2026-12-25', 'Compl. dep. Vésp. II', 'Visitai.'],
         ['2026-12-26', 'Compl. dep. Vésp. I', 'Primeira.'],
     ])('on %s (%s) prays only %s', async (date, title, prayer) => {
-        const day = { date, masses: [{ title: 'x', date, text: '' }], memories: [{ parts: [{ title, order: 1, verses: [{ id: '1', order: 1, text }] }] }] };
+        // Split across verses, to match only once joined.
+        const cut = text.indexOf('<p><span>Nas');
+        const verses = [{ id: '2', order: 2, text: text.slice(cut) }, { id: '1', order: 1, text: text.slice(0, cut) }];
+        const day = { date, masses: [{ title: 'x', date, text: '' }], memories: [{ parts: [{ title, order: 1, verses }] }] };
         vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {}, key: () => null, length: 0 });
         vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ data: { liturgyWithMemories: day } }) }));
         const html = (await fetchDailyLiturgy(date))!.memories[0].parts[0].verses[0].text;
