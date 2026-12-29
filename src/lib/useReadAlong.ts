@@ -73,7 +73,7 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
         marked.current = root;
         mark.current = new Highlight(passage.range);
         CSS.highlights.set(NAME, mark.current);
-        setFollowing(true);
+        if (!passage.repeat) setFollowing(true); // a repeat does not say whether the reader is still here
         // A response said again further up is marked, but the page does not go back and forth for it.
         if (still || audio.paused || passage.repeat) return;
         // A reader who has scrolled away from the words is left alone until they are back, or press play or seek.
