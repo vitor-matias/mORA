@@ -111,7 +111,7 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
 
     const onSeeking = () => {
         reached.current = null;
-        current.current = undefined;
+        clear();
     };
     const onPause = () => {
         setPlaying(false);
