@@ -29,6 +29,7 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
     const reached = useRef<Range | null>(null);
     const glided = useRef(0);
     const mark = useRef<Highlight | null>(null);
+    const marked = useRef<HTMLElement | null>(null);
     const [playing, setPlaying] = useState(false);
     const [following, setFollowing] = useState(false);
     // Reading along, nothing touches the screen, and it would go dark.
@@ -37,8 +38,14 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
     const clear = useCallback(() => {
         // Another reading may have begun, and the mark is then its own.
         if (mark.current && CSS.highlights.get(NAME) === mark.current) CSS.highlights.delete(NAME);
+        mark.current?.clear();
         mark.current = null;
         current.current = undefined;
+        // Safari repaints the letters but not the whole height of the mark, and leaves slivers of it; a change of
+        // background too faint to see has it repaint all of the text.
+        const style = marked.current?.style;
+        if (style) style.backgroundColor = style.backgroundColor ? '' : 'rgb(0 0 0 / 0.004)';
+        marked.current = null;
     }, []);
     useEffect(() => () => {
         request.current?.abort();
@@ -59,8 +66,11 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
         }
         const passage = passageAt(found.current.passages, audio.currentTime);
         if (passage === current.current) return;
-        if (!passage) return clear();
+        // Taken away first: Safari leaves the old words marked when a mark is only replaced.
+        clear();
+        if (!passage) return;
         current.current = passage;
+        marked.current = root;
         mark.current = new Highlight(passage.range);
         CSS.highlights.set(NAME, mark.current);
         setFollowing(true);
