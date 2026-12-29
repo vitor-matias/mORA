@@ -124,6 +124,7 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
         reflow.current.observe(root);
         if (!passage.repeat) setFollowing(true); // a repeat does not say whether the reader is still here
         // A response said again further up is marked, but the page does not go back and forth for it.
+        if (still) reached.current = null; // auto-scroll moves the page, so where we were says nothing of the reader
         if (still || audio.paused || passage.repeat) return;
         // A reader who has scrolled away from the words is left alone until they are back, or press play or seek.
         const away = reached.current && !inView(reached.current) && performance.now() - glided.current > GLIDE_MS + 100;
