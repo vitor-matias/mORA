@@ -62,6 +62,12 @@ describe('findPassages', () => {
         expect(found[1][0]).toBeCloseTo(8 * fingerprint(a).letters / fingerprint(a + b).letters);
     });
 
+    it('passes over a citation in brackets, which is not said, but not over text after a bracket left open', () => {
+        expect(marked('<p>Deus amou o mundo (cf. Jo 3, 16) e deu-nos o Filho.</p><p>Assim (diz o Senhor.</p><p>Vinde a mim) todos.</p>',
+            ['Deus amou o mundo e deu-nos o Filho.', 'Assim (diz o Senhor.', 'Vinde a mim) todos.']).map(([, text]) => text))
+            .toEqual(['Deus amou o mundo (cf. Jo 3, 16) e deu-nos o Filho.', 'Assim (diz o Senhor.', 'Vinde a mim) todos.']);
+    });
+
     it('finds nothing in another text or an empty one', () => {
         expect(marked('<p>Outro texto.</p>', ['Louvai o Senhor.'])).toEqual([]);
         expect(marked('', ['Louvai o Senhor.'])).toEqual([]);

@@ -91,7 +91,16 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
 
     const onPlay = () => {
         setPlaying(true);
-        if (!text || request.current || !('highlights' in CSS)) return;
+        if (!text || !('highlights' in CSS)) return;
+        // Another reading was paused for this one; this one may have no timings to mark over it.
+        const other = CSS.highlights.get(NAME);
+        if (other && other !== mark.current) {
+            other.clear();
+            CSS.highlights.delete(NAME);
+            marked.current = text.current;
+            clear();
+        }
+        if (request.current) return;
         const asked = (request.current = new AbortController());
         fetch(src.replace('/audio/hours/', '/manifests/').replace(/\.mp3$/, '.json'), { cache: 'no-cache', signal: asked.signal })
             .then((response) => (response.ok ? response.json() : null))

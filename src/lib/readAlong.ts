@@ -37,6 +37,12 @@ interface PageText {
 function readPage(root: Node): PageText {
     const page: PageText = { codes: [], nodes: [], offsets: [], edges: new Set([0]), stops: new Set() };
     const edge = () => page.edges.add(page.codes.length);
+    // How many letters came before a bracket still open. What is in brackets (a citation) is not said.
+    let opened: number | null = null;
+    const dropBracketed = (from: number) => {
+        page.codes.length = page.nodes.length = page.offsets.length = from;
+        for (const set of [page.edges, page.stops]) for (const at of set) if (at > from) set.delete(at);
+    };
     const visit = (node: Node) => {
         if (node instanceof Text) {
             Array.from(node.data).reduce((offset, char) => {
@@ -47,6 +53,11 @@ function readPage(root: Node): PageText {
                         page.offsets.push(offset);
                     } else if (!MARK.test(c)) {
                         edge();
+                        if (/[([]/.test(c)) opened ??= page.codes.length;
+                        if (/[)\]]/.test(c) && opened !== null) {
+                            dropBracketed(opened);
+                            opened = null;
+                        }
                         if (/[.!?;:]/.test(c)) page.stops.add(page.codes.length);
                     }
                 }
@@ -56,6 +67,7 @@ function readPage(root: Node): PageText {
         }
         const apart = BLOCK.test(node.nodeName) || (node instanceof Element && node.matches(UNSAID));
         if (apart) edge();
+        if (node.nodeName === 'P') opened = null; // one never closed hides no more than its paragraph
         if (!(node instanceof Element && node.matches(UNSAID))) node.childNodes.forEach(visit);
         if (apart) edge();
     };
