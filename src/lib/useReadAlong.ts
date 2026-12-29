@@ -108,6 +108,7 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
         if (found.current?.printed !== printed || found.current.passages.some((p) => !p.range.startContainer.isConnected)) {
             found.current = { printed, passages: findPassages(root, cues.current) };
             clear();
+            reached.current = null; // it may be in text no longer on the page
         }
         const passage = passageAt(found.current.passages, audio.currentTime);
         if (passage === current.current) {
