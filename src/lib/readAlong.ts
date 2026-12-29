@@ -34,6 +34,9 @@ interface PageText {
     stops: Set<number>;
 }
 
+// The most letters a bracket may hold. One left open must not take a later one's closer and hide all between.
+const ASIDE = 300;
+
 function readPage(root: Node): PageText {
     const page: PageText = { codes: [], nodes: [], offsets: [], edges: new Set([0]), stops: new Set() };
     const edge = () => page.edges.add(page.codes.length);
@@ -53,6 +56,7 @@ function readPage(root: Node): PageText {
                         page.offsets.push(offset);
                     } else if (!MARK.test(c)) {
                         edge();
+                        if (opened && page.codes.length - opened.at > ASIDE) opened = null;
                         if (/[([]/.test(c)) opened ??= { at: page.codes.length, closer: c === '(' ? ')' : ']' };
                         if (opened !== null && c === opened.closer) {
                             dropBracketed(opened.at);
@@ -67,7 +71,6 @@ function readPage(root: Node): PageText {
         }
         const apart = BLOCK.test(node.nodeName) || (node instanceof Element && node.matches(UNSAID));
         if (apart) edge();
-        if (node.nodeName === 'P') opened = null; // one never closed hides no more than its paragraph
         if (!(node instanceof Element && node.matches(UNSAID))) node.childNodes.forEach(visit);
         if (apart) edge();
     };

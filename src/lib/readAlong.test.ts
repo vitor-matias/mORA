@@ -62,10 +62,17 @@ describe('findPassages', () => {
         expect(found[1][0]).toBeCloseTo(8 * fingerprint(a).letters / fingerprint(a + b).letters);
     });
 
-    it('passes over a citation in brackets, which is not said, but not over text after a bracket left open', () => {
-        expect(marked('<p>Deus amou o mundo (cf. Jo 3, 16) e deu-nos o Filho.</p><p>Assim (diz o Senhor.</p><p>Vinde a mim) todos.</p>',
-            ['Deus amou o mundo e deu-nos o Filho.', 'Assim (diz o Senhor.', 'Vinde a mim) todos.']).map(([, text]) => text))
-            .toEqual(['Deus amou o mundo (cf. Jo 3, 16) e deu-nos o Filho.', 'Assim (diz o Senhor.', 'Vinde a mim) todos.']);
+    it('passes over what is in brackets, which is not said, also across paragraphs', () => {
+        expect(marked('<p>Deus amou o mundo (cf. Jo 3, 16) e deu-nos o Filho.</p><p>Assim fala o Senhor (aos que ouvem:</p><p>vinde a mim) e vivei.</p>',
+            ['Deus amou o mundo e deu-nos o Filho.', 'Assim fala o Senhor e vivei.']).map(([, text]) => text))
+            .toEqual(['Deus amou o mundo (cf. Jo 3, 16) e deu-nos o Filho.', 'Assim fala o Senhor (aos que ouvem:vinde a mim) e vivei.']);
+    });
+
+    it('does not let a bracket left open hide the text up to a distant closer', () => {
+        const long = 'Bendito seja Deus. '.repeat(30);
+        expect(marked(`<p>Assim (diz o Senhor.</p><p>${long}</p><p>Vinde a mim) todos.</p>`,
+            ['Assim (diz o Senhor.', 'Vinde a mim) todos.']).map(([, text]) => text))
+            .toEqual(['Assim (diz o Senhor.', 'Vinde a mim) todos.']);
     });
 
     it('closes a bracket only with its own kind, as the recording does', () => {
