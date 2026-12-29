@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type AudioHTMLAttributes, type CSSProperties, type RefObject } from "react";
 import { leavePlayback, playbackWaiting, recordingExists, takePlayback } from "@/lib/hourAudio";
 import { useReadAlong } from "@/lib/useReadAlong";
+import { useAppStore } from "@/store/app";
 
 /**
  * The player for an Hour's reading, shown only when its file exists. Give it `key={src}`.
@@ -10,7 +11,8 @@ import { useReadAlong } from "@/lib/useReadAlong";
  * `text` is where the words it says are printed, to mark them as they are said; `still`, without moving the page.
  */
 export function HourAudio({ src, label, className = "", style, onShown, events, text, still }: { src: string; label: string; className?: string; style?: CSSProperties; onShown?: (shown: boolean) => void; events?: Pick<AudioHTMLAttributes<HTMLAudioElement>, "onLoadedMetadata" | "onTimeUpdate" | "onPlaying" | "onEnded">; text?: RefObject<HTMLElement | null>; still?: boolean }) {
-    const along = useReadAlong(src, text, still);
+    const readAlong = useAppStore((s) => s.readAlong);
+    const along = useReadAlong(src, readAlong ? text : undefined, still);
     const [available, setAvailable] = useState(false);
     const audio = useRef<HTMLAudioElement>(null);
     useEffect(() => {
