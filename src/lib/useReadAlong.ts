@@ -19,11 +19,14 @@ let drawnBy: object | null = null;
 let voice: object | null = null;
 
 /** Draws a line under each line of text in `range`. */
-function underline(range: Range): void {
+function underline(range: Range, host: Element): void {
     const root = range.commonAncestorContainer;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const part = document.createRange();
     const drawn: HTMLElement[] = [];
+    // In the text, not on the body: what floats over the text (a button, the player) then covers the lines too.
+    if (lines.parentNode !== host) host.append(lines);
+    const origin = lines.getBoundingClientRect();
     // Text by text: asked of the whole range, a paragraph inside it answers with its box.
     for (let node = root.nodeType === Node.TEXT_NODE ? root : walker.nextNode(); node; node = walker.nextNode()) {
         if (!range.intersectsNode(node)) continue;
@@ -33,12 +36,11 @@ function underline(range: Range): void {
         if (!part.toString().trim()) continue;
         for (const { left, bottom, width } of part.getClientRects()) {
             const line = document.createElement('i');
-            line.style.cssText = `left:${left + window.scrollX}px;top:${bottom + window.scrollY - 2}px;width:${width}px`;
+            line.style.cssText = `left:${left - origin.left}px;top:${bottom - origin.top - 2}px;width:${width}px`;
             drawn.push(line);
         }
     }
     lines.replaceChildren(...drawn);
-    if (!lines.isConnected) document.body.append(lines);
 }
 
 /** Scrolls `by` pixels, eased at both ends; the reader's own touch or wheel stops it. Returns what stops it. */
@@ -143,7 +145,7 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
         if (still) reached.current = null;
         const passage = passageAt(found.current.passages, audio.currentTime);
         if (passage === current.current) {
-            if (passage && drawnBy === self.current) underline(passage.range); // the text may have moved
+            if (passage && drawnBy === self.current) underline(passage.range, root); // the text may have moved
             // A long one goes on past the screen while it is said.
             if (passage && !still && !audio.paused && reached.current === passage.range && inView(passage.range)) follow(audio, passage);
             return;
@@ -152,9 +154,9 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
         if (!passage) return;
         current.current = passage;
         drawnBy = self.current;
-        underline(passage.range);
+        underline(passage.range, root);
         // Paused, nothing else would draw the line again where the text has moved.
-        reflow.current = new ResizeObserver(() => { if (drawnBy === self.current) underline(passage.range); });
+        reflow.current = new ResizeObserver(() => { if (drawnBy === self.current) underline(passage.range, root); });
         reflow.current.observe(root);
         // A reader who has scrolled away from the words is left alone until they are back, or press play or seek.
         const away = !!reached.current && !inView(reached.current) && !stopGlide.current && performance.now() - glided.current > 100;
