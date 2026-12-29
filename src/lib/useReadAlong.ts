@@ -79,6 +79,7 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
         // A reader who has scrolled away from the words is left alone until they are back, or press play or seek.
         const away = reached.current && !inView(reached.current) && performance.now() - glided.current > GLIDE_MS;
         reached.current = passage.range;
+        setFollowing(!away);
         if (away) return;
         const { top, bottom } = passage.range.getBoundingClientRect();
         const line = Math.max(window.innerHeight * 0.3, 180); // clear of the title bar and the docked player
@@ -98,17 +99,20 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
             other.clear();
             CSS.highlights.delete(NAME);
             marked.current = text.current;
-            clear();
         }
+        clear(); // the same words are then marked, and followed, anew
         if (request.current) return;
         const asked = (request.current = new AbortController());
         fetch(src.replace('/audio/hours/', '/manifests/').replace(/\.mp3$/, '.json'), { cache: 'no-cache', signal: asked.signal })
-            .then((response) => (response.ok ? response.json() : null))
+            .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
             .then((manifest) => { if (!asked.signal.aborted) cues.current = readCues(manifest); })
-            .catch(() => { if (request.current === asked) request.current = null; }); // offline: the next play asks again
+            .catch(() => { if (request.current === asked) request.current = null; }); // the next play asks again
     };
 
-    const onSeeking = () => { reached.current = null; };
+    const onSeeking = () => {
+        reached.current = null;
+        current.current = undefined;
+    };
     const onPause = () => {
         setPlaying(false);
         reached.current = null;
