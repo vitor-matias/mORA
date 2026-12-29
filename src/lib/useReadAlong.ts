@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { findPassages, passageAt, readCues, type Cues, type Passage } from '@/lib/readAlong';
+import { findPassages, passageAt, readCues, type Cues, type Passage, moveFor } from '@/lib/readAlong';
 import { lenis } from '@/lib/smoothScroll';
 import { useWakeLock } from '@/lib/useWakeLock';
 
 // How far a recording's length may be from its timings' (seconds) before they are of different recordings.
 const SAME_LENGTH = 1;
 // How long the page takes to glide to the words.
-const GLIDE_MS = 900;
+// The page moves at reading pace while the words stay on screen, and only goes faster to fetch them back.
+const SPEED = 45; // px/s
 // How far (px) the words may be from their place before the page moves for them.
 const SLACK = 40;
 
@@ -41,7 +42,7 @@ function underline(range: Range): void {
 }
 
 /** Scrolls `by` pixels, eased at both ends; the reader's own touch or wheel stops it. Returns what stops it. */
-function glide(by: number): () => void {
+function glide(by: number, duration: number, ended: () => void): () => void {
     const from = window.scrollY;
     const began = performance.now();
     const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
@@ -49,9 +50,10 @@ function glide(by: number): () => void {
     const stop = () => {
         cancelAnimationFrame(frame);
         for (const event of events) window.removeEventListener(event, stop);
+        ended();
     };
     const step = (now: number) => {
-        const done = Math.min(1, Math.max(0, now - began) / GLIDE_MS);
+        const done = Math.min(1, Math.max(0, now - began) / duration);
         window.scrollTo({ top: from + (by * (1 - Math.cos(Math.PI * done))) / 2, behavior: 'instant' });
         if (done < 1) frame = requestAnimationFrame(step);
         else stop();
@@ -82,6 +84,7 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
     const self = useRef({});
     const reflow = useRef<ResizeObserver | null>(null);
     const stopGlide = useRef<(() => void) | null>(null);
+    const fetching = useRef(false); // the glide under way is the quick one, to words off screen
     const [playing, setPlaying] = useState(false);
     const [following, setFollowing] = useState(false);
     // Reading along, nothing touches the screen, and it would go dark.
@@ -100,6 +103,30 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
         clear();
     }, [src, clear]);
 
+    const follow = (audio: HTMLAudioElement, passage: Passage) => {
+        const passages = found.current?.passages ?? [];
+        const until = passages[passages.indexOf(passage) + 1]?.start ?? audio.duration;
+        const through = Math.min(1, Math.max(0, (audio.currentTime - passage.start) / (until - passage.start || 1)));
+        const box = passage.range.getBoundingClientRect();
+        const by = moveFor(box, through, window.innerHeight);
+        if (Math.abs(by) <= SLACK) return;
+        const off = box.bottom < 0 || box.top > window.innerHeight;
+        if (stopGlide.current && (!off || fetching.current)) return; // on its way
+        lenis?.reset();
+        stopGlide.current?.();
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            window.scrollBy({ top: by, behavior: 'instant' });
+            glided.current = performance.now();
+            return;
+        }
+        fetching.current = off;
+        const duration = off ? Math.min(1500, 600 + 0.4 * Math.abs(by)) : (Math.abs(by) / SPEED) * 1000;
+        stopGlide.current = glide(by, duration, () => {
+            stopGlide.current = null;
+            glided.current = performance.now();
+        });
+    };
+
     const onTime = (audio: HTMLAudioElement) => {
         const root = text?.current;
         // readyState 0: the source is being swapped for the downloaded copy, and the time means nothing.
@@ -117,6 +144,8 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
         const passage = passageAt(found.current.passages, audio.currentTime);
         if (passage === current.current) {
             if (passage && drawnBy === self.current) underline(passage.range); // the text may have moved
+            // A long one goes on past the screen while it is said.
+            if (passage && !still && !audio.paused && reached.current === passage.range && inView(passage.range)) follow(audio, passage);
             return;
         }
         clear();
@@ -128,20 +157,14 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
         reflow.current = new ResizeObserver(() => { if (drawnBy === self.current) underline(passage.range); });
         reflow.current.observe(root);
         // A reader who has scrolled away from the words is left alone until they are back, or press play or seek.
-        const away = !!reached.current && !inView(reached.current) && performance.now() - glided.current > GLIDE_MS + 100;
+        const away = !!reached.current && !inView(reached.current) && !stopGlide.current && performance.now() - glided.current > 100;
         if (away) setFollowing(false);
         else if (!passage.repeat) setFollowing(true); // a repeat does not say whether the reader is still here
         // A response said again further up is marked, but the page does not go back and forth for it.
         if (still || audio.paused || passage.repeat) return;
         reached.current = passage.range;
         if (away) return;
-        const by = passage.range.getBoundingClientRect().top - Math.max(window.innerHeight * 0.3, 180); // clear of the bars
-        if (Math.abs(by) <= SLACK) return;
-        lenis?.reset();
-        stopGlide.current?.();
-        glided.current = performance.now();
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) window.scrollBy({ top: by, behavior: 'instant' });
-        else stopGlide.current = glide(by);
+        follow(audio, passage);
     };
 
     const onPlay = () => {

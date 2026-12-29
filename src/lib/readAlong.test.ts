@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { findPassages, passageAt, readCues } from './readAlong';
+import { findPassages, passageAt, readCues, moveFor } from './readAlong';
 
 // As scripts/audio/daily.py makes it; its test has the same expected values for the same words.
 function fingerprint(text: string) {
@@ -75,6 +75,17 @@ describe('findPassages', () => {
             .toEqual(['Assim (diz o Senhor.', 'Vinde a mim) todos.']);
     });
 
+    it('marks nothing in a reading’s title, which is not read, however like the Alleluia verse', () => {
+        expect(marked('<p class="reading-section-header">EVANGELHO <span class="reading-title">«Luz para se revelar às nações»</span></p><p>Luz para se revelar às nações.</p>',
+            ['Luz para se revelar às nações']).map(([, text]) => text))
+            .toEqual(['Luz para se revelar às nações.']);
+    });
+
+    it('reads the guided Mass’s Alleluia verse, printed in its header', () => {
+        expect(marked('<p class="reading-section-header" id="aleluia"><span class="reading-title">Luz para se revelar às nações</span></p><p class="reading-section-header">EVANGELHO <span class="reading-title">«Luz para se revelar às nações»</span></p>',
+            ['Luz para se revelar às nações'])).toHaveLength(1);
+    });
+
     it('closes a bracket only with its own kind, as the recording does', () => {
         expect(marked('<p>Pai [ver (cf. Jo) e mais] do céu.</p>', ['Pai do céu.']).map(([, text]) => text))
             .toEqual(['Pai [ver (cf. Jo) e mais] do céu.']);
@@ -101,3 +112,21 @@ describe('readCues', () => {
         for (const old of [null, 'x', {}, { tracks: [track] }, { seconds: 2, tracks: [{ hash: 'x' }] }]) expect(readCues(old)).toBeNull();
     });
 });
+
+describe('moveFor', () => {
+    it('leaves the page be while the words are within the reading area', () => {
+        expect(moveFor({ top: 300, bottom: 360 }, 0, 800)).toBe(0);
+        expect(moveFor({ top: 560, bottom: 620 }, 0, 800)).toBe(0);
+    });
+
+    it('brings them to its top once they are not', () => {
+        expect(moveFor({ top: 620, bottom: 680 }, 0, 800)).toBe(500);
+        expect(moveFor({ top: -40, bottom: 20 }, 0, 800)).toBe(-160);
+    });
+
+    it('goes by the line being said in words taller than the area', () => {
+        expect(moveFor({ top: 200, bottom: 1200 }, 0.2, 800)).toBe(0);
+        expect(moveFor({ top: 200, bottom: 1200 }, 0.6, 800)).toBe(680);
+    });
+});
+

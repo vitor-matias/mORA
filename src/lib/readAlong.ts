@@ -22,7 +22,9 @@ const LETTER = /[\p{L}\p{N}]/u;
 const MARK = /\p{M}/u;
 const BLOCK = /^(?:P|DIV|H[1-6]|BR|HR|LI|UL|DETAILS|SUMMARY|BUTTON)$/;
 // Printed, not said: the page's red markers (V., R., Ant.).
-const UNSAID = '.rubric, [style*="#ff0000" i]';
+// A reading's header and commentary are never read, and its title often quotes the very words of the Alleluia.
+// The guided Mass prints the Alleluia verse inside its header, which is therefore read.
+const UNSAID = '.rubric, [style*="#ff0000" i], .reading-section-header:not(#aleluia), .reading-commentary';
 
 interface PageText {
     codes: number[];
@@ -184,4 +186,18 @@ export function findPassages(root: Node, { pieces }: Cues): Passage[] {
 /** The passage being said at `time`: the last one begun, so it stays through a pause or words that are not printed. */
 export function passageAt(passages: Passage[], time: number): Passage | undefined {
     return passages.filter((p) => p.start <= time + 0.25).at(-1);
+}
+
+/**
+ * How far to move the page for the words at `box`, `through` (0–1) of the way said, on a screen `height` tall. As the
+ * Bible app does: not at all while they are within the reading area, clear of the header and the player; once they are
+ * not, far enough to bring them to its top. Words taller than the area go by the line being said.
+ */
+export function moveFor(box: { top: number; bottom: number }, through: number, height: number): number {
+    const top = Math.max(height * 0.15, 120);
+    const bottom = height - Math.max(height * 0.2, 170);
+    const fits = box.bottom - box.top <= bottom - top;
+    const point = fits ? box.top : box.top + through * (box.bottom - box.top);
+    const inside = fits ? box.top >= top && box.bottom <= bottom : point >= top && point <= bottom;
+    return inside ? 0 : point - top;
 }
