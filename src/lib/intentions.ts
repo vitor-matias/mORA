@@ -1,6 +1,5 @@
 import { fetchVaticanTheme } from "@/lib/agendaNostr";
 import { formatISODate } from "@/lib/format";
-import { fetchDailyLiturgy } from "@/lib/liturgy";
 
 export interface Intention {
     title: string;
@@ -52,15 +51,13 @@ export function getWeekdayDevotion(now: Date = new Date()): string {
 
 // The WP REST API returns HTML (paragraphs, entities). Block-level tags are
 // turned into newlines before handing the markup to the browser's own parser
-// for entity decoding — safer and less brittle than a hand-rolled entity map,
-// and textContent never executes anything the response contains.
+// for entity decoding — less brittle than a hand-rolled entity map. DOMParser,
+// not innerHTML: even on a detached element, innerHTML runs `<img onerror>`.
 function stripHtml(html: string): string {
     const withBreaks = html
         .replace(/<\/(p|div|li)>/gi, '\n')
         .replace(/<br\s*\/?>/gi, '\n');
-    const div = document.createElement('div');
-    div.innerHTML = withBreaks;
-    return (div.textContent || '')
+    return (new DOMParser().parseFromString(withBreaks, 'text/html').body.textContent || '')
         .split('\n')
         .map((line) => line.trim())
         .filter(Boolean)
@@ -86,25 +83,13 @@ function writeCache(key: string, value: Intention): void {
     }
 }
 
-// A week's cache key is that week's Sunday — usually a past date even while
-// the entry is still current — so pruning has to compare each key against
-// the still-valid key for its own kind, not just against today's date.
+/** Drops everything but this month's entry. */
 function pruneCache(): void {
     try {
-        const now = new Date();
-        const validDatePart: Record<string, string> = {
-            day: formatISODate(now),
-            week: formatISODate(getCurrentWeekSunday(now)),
-            month: formatISODate(now).slice(0, 7),
-        };
+        const current = `${CACHE_PREFIX}month_${formatISODate(new Date()).slice(0, 7)}`;
         for (let i = localStorage.length - 1; i >= 0; i--) {
             const key = localStorage.key(i);
-            if (!key || !key.startsWith(CACHE_PREFIX)) continue;
-            const rest = key.slice(CACHE_PREFIX.length);
-            const separatorIndex = rest.indexOf('_');
-            const kind = rest.slice(0, separatorIndex);
-            const datePart = rest.slice(separatorIndex + 1);
-            if (datePart !== validDatePart[kind]) localStorage.removeItem(key);
+            if (key?.startsWith(CACHE_PREFIX) && key !== current) localStorage.removeItem(key);
         }
     } catch {
         // ignore storage access errors
@@ -169,54 +154,6 @@ function parseMonthKeyFromSlug(slug: string): string | null {
     const monthIndex = PORTUGUESE_MONTHS.indexOf(match[1]);
     if (monthIndex === -1) return null;
     return `${match[2]}-${String(monthIndex + 1).padStart(2, '0')}`;
-}
-
-/** The Pope's Prayer Network publishes a new short reflection every calendar day. */
-export async function fetchDailyIntention(now: Date = new Date()): Promise<Intention | null> {
-    const dateStr = formatISODate(now);
-    const cached = readCache(`day_${dateStr}`);
-    if (cached) return cached;
-    try {
-        const post = await fetchLatestPost('meditacao_diaria');
-        if (!post) return null;
-        const intention: Intention = { title: post.title, sourceLabel: NETWORK_LABEL, sourceUrl: post.url };
-        writeCache(`day_${dateStr}`, intention);
-        return intention;
-    } catch (e) {
-        console.warn('Failed to fetch daily intention:', e);
-        return null;
-    }
-}
-
-/** Sunday-starting week, matching the liturgical week's own naming (it takes
- *  its title from the Sunday that opens it). */
-function getCurrentWeekSunday(now: Date): Date {
-    const sunday = new Date(now);
-    sunday.setDate(now.getDate() - now.getDay());
-    return sunday;
-}
-
-/** No Church body publishes a rotating weekly intention — the closest real,
- *  official content is this week's own Sunday Mass, already served by the
- *  CEP liturgy API this app uses elsewhere (src/lib/liturgy.ts). */
-export async function fetchWeeklyIntention(now: Date = new Date()): Promise<Intention | null> {
-    const sundayStr = formatISODate(getCurrentWeekSunday(now));
-    const cached = readCache(`week_${sundayStr}`);
-    if (cached) return cached;
-    try {
-        const liturgy = await fetchDailyLiturgy(sundayStr);
-        if (!liturgy?.saintOfDay) return null;
-        const intention: Intention = {
-            title: liturgy.saintOfDay,
-            sourceLabel: 'Liturgia da Igreja em Portugal',
-            sourceUrl: 'https://www.liturgia.pt/',
-        };
-        writeCache(`week_${sundayStr}`, intention);
-        return intention;
-    } catch (e) {
-        console.warn('Failed to fetch weekly intention:', e);
-        return null;
-    }
 }
 
 /** The Pope's own prayer intention for the month, chosen months in advance. */

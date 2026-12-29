@@ -45,6 +45,23 @@ jobs:
       - name: Build
         run: npm run build
 
+  audio:
+    name: Audio pipeline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install -r scripts/audio/requirements.txt
+      - name: Test
+        run: python -m pytest scripts/audio/tests
+
   publisher:
     name: Verse pool
     runs-on: ubuntu-latest

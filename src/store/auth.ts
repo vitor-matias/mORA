@@ -13,10 +13,11 @@ import { usePalavraStore } from '@/store/palavra';
 // they are device-level, and every caller of logout() must clear them, not just
 // the buttons in Perfil.
 //
-// Publishing Palavra results is turned on here rather than defaulting to true
-// in the store, so it can never be on for a signed-out user — who has nothing
-// to publish with, and nobody to attribute it to. It is a public event, so the
-// Perfil toggle spells out what it shares.
+// Publishing Palavra results is turned on only for an identity created here (see
+// generateLocalKey). One that signs in may have switched it off on another
+// device, so it stays off until sync has read that choice — see doSync in
+// palavra/nostr.ts, which turns it on when there is none. It is a public event,
+// so the Perfil toggle spells out what it shares.
 //
 // Recorded against the pubkey. A single flag meant a second account on the
 // same browser inherited the first one's choice and started publishing without
@@ -24,7 +25,6 @@ import { usePalavraStore } from '@/store/palavra';
 function enableSyncForNewIdentity(pubkey: string | null | undefined) {
     claimLocalData(pubkey ?? null);
     useAppStore.getState().setShareStreaks(true);
-    usePalavraStore.getState().setSharePalavraResults(pubkey ?? null, true);
 }
 
 // Streaks, favourites and the Palavra log are device state, merged into whoever syncs
@@ -203,6 +203,7 @@ export const useAuthStore = create<AuthState>()(
                 const login = NLogin.fromNsec(nip19.nsecEncode(generateSecretKey()));
                 set({ login, lockedPubkey: null, protectedKey: null, isLocked: false, profile: null });
                 enableSyncForNewIdentity(login.pubkey);
+                usePalavraStore.getState().setSharePalavraResults(login.pubkey, true);
             },
 
             logout: () => {

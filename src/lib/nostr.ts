@@ -416,6 +416,9 @@ export async function publishNostrProfile(
     };
 
     try {
+        // The read above takes seconds; whoever signed in meanwhile must not
+        // sign this profile as theirs.
+        if (currentPubkey() !== pubkey) throw new Error('The identity changed while saving the profile.');
         const signedEvent = await signNostrEvent(baseEvent);
 
         // Resolves as soon as any relay accepts, rejects only if all refuse.

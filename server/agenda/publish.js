@@ -37,6 +37,7 @@ import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
 import { nip19 } from 'nostr-tools';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { loadSecretKey, sendTo } from '../relay.js';
 
 const configuredRelays = (process.env.AGENDA_RELAYS ?? '')
     .split(',')
@@ -84,36 +85,6 @@ const ITALIAN_MONTHS = [
 const hashOf = (text) => bytesToHex(sha256(utf8ToBytes(text)));
 const today = () => new Date().toISOString().slice(0, 10);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/**
- * The publisher identity: the same key that signs Palavra.
- *
- * One key signs everything mORA publishes. The feeds are told apart by their
- * `d` and `t` tags, never by who signed them, so a key of its own would buy
- * nothing but a second secret to set up, and a second pubkey for the app to
- * pin — which, forgotten, would publish a calendar no client would read.
- */
-function loadSecretKey() {
-    const nsec = process.env.PALAVRA_NSEC;
-    if (!nsec) {
-        console.error('PALAVRA_NSEC is not set. It is the same key that signs Palavra; see server/palavra.');
-        process.exit(1);
-    }
-    let decoded;
-    try {
-        decoded = nip19.decode(nsec);
-    } catch {
-        // nip19.decode throws on anything that isn't valid bech32, and a typo
-        // in a secret is the likeliest way to get here.
-        console.error('PALAVRA_NSEC is not a valid nsec.');
-        process.exit(1);
-    }
-    if (decoded.type !== 'nsec') {
-        console.error('PALAVRA_NSEC is not an nsec.');
-        process.exit(1);
-    }
-    return decoded.data;
-}
 
 // ── The feeds ────────────────────────────────────────────────────────────
 
@@ -215,30 +186,6 @@ export function publishedHashesOn(url, pubkey, dTags) {
     });
 }
 
-function sendTo(url, event) {
-    return new Promise((resolve) => {
-        let settled = false;
-        const finish = (ok) => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            try { socket.close(); } catch { /* already closing */ }
-            resolve(ok);
-        };
-        const socket = new WebSocket(url);
-        const timer = setTimeout(() => finish(false), RELAY_TIMEOUT_MS);
-        socket.on('open', () => socket.send(JSON.stringify(['EVENT', event])));
-        socket.on('message', (raw) => {
-            try {
-                const msg = JSON.parse(raw.toString());
-                if (msg[0] === 'OK' && msg[1] === event.id) finish(msg[2] === true);
-            } catch { /* not for us */ }
-        });
-        socket.on('error', () => finish(false));
-        socket.on('close', () => finish(false));
-    });
-}
-
 async function publish(entry, secretKey, dryRun, acceptedBy) {
     const event = finalizeEvent({
         kind: KIND,
@@ -256,7 +203,7 @@ async function publish(entry, secretKey, dryRun, acceptedBy) {
     if (dryRun) return true;
 
     const results = await Promise.all(entry.targets.map(async (url) => {
-        const ok = await sendTo(url, event);
+        const ok = await sendTo(WebSocket, url, event, RELAY_TIMEOUT_MS);
         if (ok) acceptedBy.set(url, (acceptedBy.get(url) ?? 0) + 1);
         return ok;
     }));
@@ -333,7 +280,7 @@ async function main() {
         process.exit(1);
     }
 
-    const secretKey = loadSecretKey();
+    const secretKey = loadSecretKey(nip19);
     const pubkey = getPublicKey(secretKey);
     console.log(`Publishing as ${nip19.npubEncode(pubkey)}`);
     console.log(`Relays: ${RELAYS.join(', ')}`);

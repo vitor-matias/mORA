@@ -23,8 +23,6 @@
 // word". Around 70% carry doctrinal or scriptural weight; the rest are kept
 // because they are the guessable word in a verse worth having.
 
-export const BLANK = '{{blank}}';
-
 export const VERSES = [
     // All three occurrences blanked. The Capuchinhos wording repeats the word
     // in every clause, so hiding one would print the answer twice beside its

@@ -48,6 +48,7 @@ import {
 import { MAX_GUESSES } from './types';
 import { meetsPow, minePalavraEvent } from './pow';
 import { rememberResults } from './resultCache';
+import { CATCH_UP_DAYS } from './scoring';
 import { publishKey, setPublishState, usePublishStatus } from './publishStatus';
 
 /** The private cross-device log. */
@@ -75,8 +76,14 @@ async function publishPalavraStateToNostr(): Promise<void> {
     await publishSnapshot(
         D_PALAVRA_STATE,
         // The sharing choice rides along so this identity's other devices
-        // inherit it. Encrypted to self like the rest of the snapshot.
-        { plays: state.plays, sharesResults: sharesResults(state, pubkey), updatedAt: Date.now() },
+        // inherit it — left out while there is none, so it can't pass for an
+        // "off". Encrypted to self like the rest of the snapshot.
+        {
+            plays: state.plays,
+            sharesResults: state.sharing[pubkey],
+            sharesResultsAt: state.sharingAt[pubkey] ?? 0,
+            updatedAt: Date.now(),
+        },
         'palavra state',
     );
 }
@@ -107,12 +114,22 @@ async function doSync(): Promise<void> {
     const { snapshot, complete } = await fetchSnapshot(pubkey, D_PALAVRA_STATE);
     const remote = snapshot?.payload.plays;
 
-    // Adopted only when this device has no record of its own: a new phone
-    // inherits the identity's setting, and a choice made here is never
-    // silently reverted by an older remote value.
-    const store = usePalavraStore.getState();
-    if (snapshot?.payload.sharesResults === true && !(pubkey in store.sharing)) {
-        store.setSharePalavraResults(pubkey, true);
+    // The sharing switch: the latest choice wins, so an "off" reaches every
+    // device, and an older remote value never reverts one made here. -1 is no
+    // choice at all, 0 one whose time was not kept. An "on" needs a complete
+    // read: one relay alone may still hold what a later "off" replaced.
+    const { sharing, sharingAt, setSharePalavraResults } = usePalavraStore.getState();
+    const { sharesResults: remoteChoice, sharesResultsAt } = snapshot?.payload ?? {};
+    const remoteAt = typeof remoteChoice !== 'boolean' ? -1
+        : Number.isFinite(sharesResultsAt) ? Number(sharesResultsAt) : 0;
+    let localAt = pubkey in sharing ? sharingAt[pubkey] ?? 0 : -1;
+    if (typeof remoteChoice === 'boolean' && remoteAt > localAt && (complete || !remoteChoice)) {
+        setSharePalavraResults(pubkey, remoteChoice, remoteAt);
+        localAt = remoteAt;
+    } else if (complete && localAt < 0) {
+        // Never chosen anywhere: on by default.
+        setSharePalavraResults(pubkey, true, 0);
+        localAt = 0;
     }
 
     // Read the store after the round-trip, not before: a game may have
@@ -126,7 +143,7 @@ async function doSync(): Promise<void> {
     // Comparing the merge against the remote alone tells us whether this
     // device is adding anything they don't already have.
     // Only from a complete read — see SnapshotRead in lib/nostr.ts.
-    if (complete && (!remote || !playsEqual(merged, mergePalavraPlays({}, remote)))) {
+    if (complete && (!remote || localAt > remoteAt || !playsEqual(merged, mergePalavraPlays({}, remote)))) {
         await publishPalavraStateToNostr();
     }
 
@@ -135,11 +152,9 @@ async function doSync(): Promise<void> {
     // the encrypted sync is switched on.
 }
 
-/** How far back to look for a finished game that never reached the relays.
-    Today alone is too narrow: a game finished at 23:50 UTC whose publish
-    failed is not today's game the next time the app opens, and a player who
-    doesn't open the app for a few days would lose those days the same way. */
-const CATCH_UP_DAYS = 7;
+// CATCH_UP_DAYS, not today alone: a game finished at 23:50 UTC whose publish
+// failed is not today's game the next time the app opens, and a player who
+// doesn't open the app for a few days would lose those days the same way.
 
 /** How many of those one pass will publish. Each mines a proof of work —
     roughly a million hashes — so a week of missing days would otherwise put

@@ -62,10 +62,6 @@ export function scoreGuess(guess: string, answer: string): Mark[] {
     return marks;
 }
 
-export function isSolved(marks: Mark[]): boolean {
-    return marks.length > 0 && marks.every((mark) => mark === 'correct');
-}
-
 // A letter already shown green must never fall back to yellow because a later
 // guess put it in the wrong place.
 const MARK_RANK: Record<Mark, number> = { absent: 0, present: 1, correct: 2 };

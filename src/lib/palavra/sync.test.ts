@@ -58,7 +58,7 @@ vi.mock('@nostrify/react/login', () => ({
 }));
 
 const { syncPalavraWithNostr } = await import('./nostr');
-const { usePalavraStore } = await import('@/store/palavra');
+const { sharesResults, usePalavraStore } = await import('@/store/palavra');
 
 const today = formatUTCDate(new Date());
 const yesterday = formatUTCDate(new Date(Date.now() - 86_400_000));
@@ -89,7 +89,7 @@ beforeEach(() => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'log').mockImplementation(() => {});
     useAppStore.setState({ shareStreaks: true });
-    usePalavraStore.setState({ plays: {}, sharing: {} });
+    usePalavraStore.setState({ plays: {}, sharing: {}, sharingAt: {} });
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -179,6 +179,62 @@ describe('syncPalavraWithNostr', () => {
         await syncPalavraWithNostr();
 
         expect(relayPublish).not.toHaveBeenCalled();
+    });
+
+    describe('the sharing switch', () => {
+        const shares = () => sharesResults(usePalavraStore.getState(), ME);
+        const holding = (choice: object) => {
+            const event = { ...snapshot({}, 1000), content: SEALED + JSON.stringify({ plays: {}, ...choice }) };
+            for (const url of TEST_RELAYS) held.set(url, [event]);
+        };
+        const sent = () => JSON.parse((signEvent.mock.calls.at(-1)![0] as { content: string }).content.slice(SEALED.length));
+
+        it.each([
+            ['off, on a phone that just signed in', { sharesResults: false, sharesResultsAt: 500 }, false],
+            ['off, from an app that kept no time', { sharesResults: false }, false],
+            ['on', { sharesResults: true, sharesResultsAt: 500 }, true],
+            ['never made', {}, true],
+        ])('follows a choice made elsewhere: %s', async (_, choice, expected) => {
+            holding(choice);
+            await syncPalavraWithNostr();
+            expect(shares()).toBe(expected);
+        });
+
+        it('turns on for an identity with nothing on the relays', async () => {
+            for (const url of TEST_RELAYS) held.set(url, []);
+            await syncPalavraWithNostr();
+            expect(shares()).toBe(true);
+        });
+
+        it('stays off while the relays have not answered', async () => {
+            await syncPalavraWithNostr();
+            expect(ME in usePalavraStore.getState().sharing).toBe(false);
+        });
+
+        it('does not turn on from what one relay alone still holds', async () => {
+            holding({ sharesResults: true, sharesResultsAt: 500 });
+            for (const url of TEST_RELAYS.slice(1)) held.delete(url);
+            await syncPalavraWithNostr();
+            expect(shares()).toBe(false);
+        });
+
+        it('lets a later "off" from another phone win', async () => {
+            usePalavraStore.getState().setSharePalavraResults(ME, true, 100);
+            holding({ sharesResults: false, sharesResultsAt: 500 });
+            await syncPalavraWithNostr();
+            expect(shares()).toBe(false);
+            expect(relayPublish).not.toHaveBeenCalled();
+        });
+
+        it('keeps and sends a later "off" made here, even against a clock running ahead', async () => {
+            const ahead = Date.now() + 86_400_000;
+            holding({ sharesResults: true, sharesResultsAt: ahead });
+            await syncPalavraWithNostr();
+            usePalavraStore.getState().setSharePalavraResults(ME, false);
+            await syncPalavraWithNostr();
+            expect(shares()).toBe(false);
+            expect(sent()).toMatchObject({ sharesResults: false, sharesResultsAt: ahead + 1 });
+        });
     });
 
     it('does nothing at all while cross-device sync is off', async () => {

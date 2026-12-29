@@ -7,6 +7,10 @@ import unicodedata
 
 MAX_CHUNK_CHARS = 200
 
+# Popes and kings with a fifth: after these names "V." is a number, not the versicle sign.
+FIFTHS = ("Adriano|Afonso|Alexandre|Bento|Bonifácio|Carlos|Celestino|Clemente|Estêvão|Filipe|Gregório|Henrique|"
+          "Inocêncio|João|Leão|Luís|Martinho|Nicolau|Paulo|Pio|Sisto|Urbano")
+
 DOXOLOGY = (
     "Glória ao Pai e ao Filho e ao Espírito Santo. "
     "Como era no princípio, agora e sempre. Ámen."
@@ -17,7 +21,7 @@ def normalize_pt_liturgy(raw_text: str) -> str:
     text = unicodedata.normalize("NFC", raw_text)
     # A versicle sign takes its trailing dot with it, or the dot is left stranded.
     text = re.sub(r"[℣℟]\.?|[†‡]", "", text)
-    text = re.sub(r"\b(?:V\.|R\.|Ant\.(?:\s*\d+\b\.?)?|Sl\s*\d+\b\.?)", "", text)
+    text = re.sub(rf"\b(?:((?:{FIFTHS}) V\.)|V\.|R\.|Ant\.(?:\s*\d+\b\.?)?|Sl\s*\d+\b\.?)", lambda m: m[1] or "", text)
     # shortcut: drops every bracketed span, rubric or not; narrow it if a text needs its parentheses.
     text = re.sub(r"\[[^\]]*\]|\([^)]*\)", "", text)
     # Mediation asterisk: replaces a preceding comma or stop, so no ",..." results.
@@ -48,5 +52,5 @@ def split_into_breath_chunks(text: str, max_chars: int = MAX_CHUNK_CHARS) -> lis
 
 
 def content_hash(voice_id: str, normalized_text: str) -> str:
-    # shortcut: model and inference settings are not in the key; clear public/audio after changing them.
+    # `voice_id` is synthesizer.cache_voice(): the model, speed and bitrate are part of it.
     return hashlib.sha256(f"{voice_id}:{normalized_text}".encode("utf-8")).hexdigest()[:16]

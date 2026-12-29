@@ -2,15 +2,16 @@ name: Award Palavra podium badges
 
 # Awards the monthly podium — see server/palavra/badges.js.
 #
-# Runs daily rather than on the 1st, for the reason the puzzle publisher runs
+# Awards nothing before the 8th: results can arrive up to a week late.
+# Runs daily rather than once, on the 8th, for the reason the puzzle publisher runs
 # hourly: GitHub's scheduled jobs are best-effort, routinely late and sometimes
 # skipped outright, and a once-a-month job that gets skipped is a month with no
 # podium and nothing to notice it. Awarding is idempotent — the job asks the
 # relays which places it has already awarded and leaves those alone — so every
 # run after the first does nothing but a query.
 #
-# The target is always *last* month, on whichever day this runs, so the whole
-# month is a retry window. That matters more than it sounds: the job refuses to
+# The target is always *last* month, on whichever day this runs, so the rest
+# of the month is a retry window. That matters more than it sounds: the job refuses to
 # award a month it could not read in full, so a day when a relay is down is a
 # day it declines, and it needs another chance tomorrow.
 on:

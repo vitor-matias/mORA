@@ -21,7 +21,7 @@ function fakeKV() {
     };
 }
 
-let env: { SUBSCRIPTIONS: ReturnType<typeof fakeKV>; VAPID_PRIVATE_KEY_JWK: string; VAPID_PUBLIC_KEY: string; VAPID_SUBJECT: string };
+let env: { SUBSCRIPTIONS: ReturnType<typeof fakeKV>; WRITE_LIMIT: { limit(o: { key: string }): Promise<{ success: boolean }> }; VAPID_PRIVATE_KEY_JWK: string; VAPID_PUBLIC_KEY: string; VAPID_SUBJECT: string };
 const pushes = vi.fn();
 
 const post = (body: unknown) => worker.fetch(
@@ -39,6 +39,7 @@ beforeEach(async () => {
     const { privateKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']);
     env = {
         SUBSCRIPTIONS: fakeKV(),
+        WRITE_LIMIT: { limit: async () => ({ success: true }) },
         VAPID_PRIVATE_KEY_JWK: JSON.stringify(await crypto.subtle.exportKey('jwk', privateKey)),
         VAPID_PUBLIC_KEY: 'pub',
         VAPID_SUBJECT: 'mailto:t@test',
@@ -56,6 +57,26 @@ describe('push worker', () => {
 
         const big = { ...sub(2), keys: { p256dh: 'p'.repeat(10_000), auth: 'a' } };
         expect((await post({ subscription: big, times: ['07:00'], tz: 'UTC' })).status).toBe(400);
+    });
+
+    it('refuses an IP over its limit before touching storage', async () => {
+        const limit = vi.fn(async () => ({ success: false }));
+        env.WRITE_LIMIT = { limit };
+        const request = new Request('https://w.test/subscriptions', {
+            method: 'POST', headers: { 'CF-Connecting-IP': '203.0.113.7' },
+            body: JSON.stringify({ subscription: sub(1), times: ['07:00'], tz: 'UTC' }),
+        });
+        expect((await worker.fetch(request, env)).status).toBe(429);
+        expect(limit).toHaveBeenCalledWith({ key: '203.0.113.7' });
+        expect(env.SUBSCRIPTIONS.data.size).toBe(0);
+    });
+
+    it('writes nothing when the same reminders are registered again', async () => {
+        const put = vi.spyOn(env.SUBSCRIPTIONS, 'put');
+        for (let i = 0; i < 2; i++) {
+            expect((await post({ subscription: sub(1), times: ['07:00'], tz: 'UTC' })).status).toBe(201);
+        }
+        expect(put).toHaveBeenCalledTimes(1);
     });
 
     it('reads only the records that are due, and sends each once', async () => {

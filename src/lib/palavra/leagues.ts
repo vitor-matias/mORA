@@ -33,6 +33,7 @@ import {
 } from '@/lib/nostr';
 import { relaysForAuthors } from '@/lib/relayList';
 import { resultDTag } from './nostr';
+import { tagValue } from './results';
 import { entriesFromEvents, rank, withNames, withOwnRow, withRemembered } from './social';
 import type { LeaderboardEntry } from './types';
 
@@ -56,10 +57,6 @@ export interface League {
 }
 
 export type LeagueStanding = LeaderboardEntry;
-
-function tagValue(event: { tags: string[][] }, name: string): string | undefined {
-    return event.tags.find((tag) => tag[0] === name)?.[1];
-}
 
 function coordOf(creator: string, dTag: string): string {
     return `${KIND_FOLLOW_SET}:${creator}:${dTag}`;

@@ -90,6 +90,7 @@ describe('toProfileCard', () => {
 // production code path, so they call it.
 
 const ME = 'a'.repeat(64);
+let signedIn = ME;
 
 const relayQuery = vi.fn();
 const relayPublish = vi.fn();
@@ -134,7 +135,7 @@ vi.mock('@/lib/pool', () => ({
     RELAYS: TEST_RELAYS,
 }));
 vi.mock('@/store/auth', () => ({
-    currentPubkey: () => ME,
+    currentPubkey: () => signedIn,
     useAuthStore: {
         getState: () => ({ login: { type: 'nsec', pubkey: ME }, profile: null }),
     },
@@ -225,6 +226,19 @@ describe('publishNostrProfile', () => {
             expect(relayPublish).not.toHaveBeenCalled();
         } finally {
             silentRelays.clear();
+        }
+    });
+
+    it('refuses to sign one account\'s profile as another\'s', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        relayQuery.mockImplementation(async () => { signedIn = 'b'.repeat(64); return []; });
+        const { publishNostrProfile } = await import('./nostr');
+
+        try {
+            await expect(publishNostrProfile({ name: 'New' })).rejects.toThrow('identity changed');
+            expect(signEvent).not.toHaveBeenCalled();
+        } finally {
+            signedIn = ME;
         }
     });
 

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useAppStore } from '@/store/app';
-import { useAuthStore } from '@/store/auth';
+import { currentPubkey, useAuthStore } from '@/store/auth';
 
 // Relays are shared infrastructure and neither payload changes faster than a
 // prayer takes — one pull a minute per device is plenty.
@@ -108,7 +108,8 @@ export function useNostrSync() {
                         // cache itself is what lets Home show it instantly on
                         // every visit.
                         ['profile', fetchNostrProfile(pubkey).then(p => {
-                            if (p) useAuthStore.getState().setProfile(p);
+                            // Not if someone else signed in while it was read.
+                            if (p && currentPubkey() === pubkey) useAuthStore.getState().setProfile(p);
                         })],
                     ] as const
                     : [] as const;

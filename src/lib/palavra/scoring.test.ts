@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    MAX_DAILY_POINTS,
+    isSettled,
     liveThrough,
     monthDays,
     monthOf,
@@ -9,6 +9,7 @@ import {
     tallyMonth,
     type DatedResult,
 } from './scoring';
+import { MAX_GUESSES } from './types';
 
 describe('pointsFor', () => {
     it('pays most for a first-guess win', () => {
@@ -45,12 +46,12 @@ describe('pointsFor', () => {
     });
 
     // The property the monthly total rests on: no single day can be worth more
-    // than the ceiling a badge claim is checked against.
+    // than its number of guesses.
     it('never pays more than a day is worth, nor less than nothing', () => {
         for (const tries of [-5, 0, 1, 3, 6, 7, 50]) {
             const points = pointsFor({ tries, solved: true });
             expect(points).toBeGreaterThanOrEqual(0);
-            expect(points).toBeLessThanOrEqual(MAX_DAILY_POINTS);
+            expect(points).toBeLessThanOrEqual(MAX_GUESSES);
         }
     });
 });
@@ -58,6 +59,15 @@ describe('pointsFor', () => {
 describe('monthOf', () => {
     it('takes the month off a puzzle day', () => {
         expect(monthOf('2026-08-16')).toBe('2026-08');
+    });
+});
+
+describe('isSettled', () => {
+    it('waits a week after the month ends, for games published late', () => {
+        expect(isSettled('2026-12', '2026-12-31')).toBe(false);
+        expect(isSettled('2026-12', '2027-01-07')).toBe(false);
+        expect(isSettled('2026-12', '2027-01-08')).toBe(true);
+        expect(isSettled('2026-10', '2026-12-01')).toBe(true);
     });
 });
 

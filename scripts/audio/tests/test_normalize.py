@@ -28,6 +28,8 @@ HOUR = {
 @pytest.mark.parametrize("raw, expected", [
     (HOUR["sections"][0]["raw_text"], "Abri, Senhor, os meus lábios. E a minha boca anunciará o vosso louvor."),
     ("V. Abri os meus lábios. R. E a minha boca.", "Abri os meus lábios. E a minha boca."),
+    ("A bula de S. Pio V. No tempo de Henrique V. Depois", "A bula de S. Pio V. No tempo de Henrique V. Depois"),
+    ("louvai a Deus R. E cumpriram\nV. O Senhor é bom.", "louvai a Deus E cumpriram O Senhor é bom."),
     ("Ant. Vinde, adoremos.", "Vinde, adoremos."),
     ("Ant. 2 Louvai † o Senhor ‡", "Louvai o Senhor"),
     ("Sl 94 (95)\nVinde", "Vinde"),

@@ -16,7 +16,13 @@ every push is one: past about 50 reminders due in the same 5 minutes (a popular
 time like 07:00), the rest fail and are retried only while their 15-minute
 window lasts. Past either limit, the paid plan.
 
+One IP may register or remove a subscription 10 times a minute, so a burst of
+requests cannot use up the day's writes at once.
+
 ## Deploy
+
+Run these in `workers/push`. Without `--config`, Wrangler takes the app's
+`wrangler.jsonc` from the repo root and acts on the wrong Worker.
 
 1. **Generate VAPID keys** (once):
 
@@ -27,21 +33,21 @@ window lasts. Past either limit, the paid plan.
 2. **Create the KV namespace** and paste its id into `wrangler.toml`:
 
    ```bash
-   npx wrangler kv namespace create SUBSCRIPTIONS
+   npx wrangler kv namespace create SUBSCRIPTIONS --config wrangler.toml
    ```
 
 3. **Set the secrets** (values printed by step 1):
 
    ```bash
-   npx wrangler secret put VAPID_PUBLIC_KEY
-   npx wrangler secret put VAPID_PRIVATE_KEY_JWK
-   npx wrangler secret put VAPID_SUBJECT   # e.g. mailto:you@example.com
+   npx wrangler secret put VAPID_PUBLIC_KEY --config wrangler.toml
+   npx wrangler secret put VAPID_PRIVATE_KEY_JWK --config wrangler.toml
+   npx wrangler secret put VAPID_SUBJECT --config wrangler.toml   # e.g. mailto:you@example.com
    ```
 
 4. **Deploy**:
 
    ```bash
-   npx wrangler deploy
+   npx wrangler deploy --config wrangler.toml
    ```
 
 5. **Point the app at it** — create `.env` in the repo root (see

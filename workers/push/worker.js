@@ -11,7 +11,7 @@
 // no RFC 8291 encryption — only a VAPID JWT — and the service worker
 // (src/sw.ts) supplies the notification text.
 //
-// Bindings/secrets (see README.md): SUBSCRIPTIONS (KV),
+// Bindings/secrets (see README.md): SUBSCRIPTIONS (KV), WRITE_LIMIT,
 // VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY_JWK, VAPID_SUBJECT.
 
 const CORS = {
@@ -110,7 +110,9 @@ async function vapidHeaders(endpoint, env) {
 
     return {
         Authorization: `vapid t=${header}.${claims}.${b64url(signature)}, k=${env.VAPID_PUBLIC_KEY}`,
-        TTL: '86400',
+        // An hour: a phone switched on much later has missed the prayer, and
+        // the text would no longer name it (see DELIVERY_WINDOW_MIN).
+        TTL: '3600',
         Urgency: 'normal',
     };
 }
@@ -255,6 +257,12 @@ export default {
         // deployed Worker — so this is back to being only about push.
         if (url.pathname !== '/subscriptions') return json(404, { error: 'not found' });
 
+        // shortcut: per IP and per Cloudflare location, so it stops a burst but
+        // not a patient script spreading the day's 1,000 free KV writes over
+        // hours; count per day in a Durable Object if that ever happens.
+        const { success } = await env.WRITE_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? '' });
+        if (!success) return json(429, { error: 'too many requests' });
+
         let body;
         try {
             body = await request.json();
@@ -306,10 +314,12 @@ export default {
 
             // Only the fields a push needs: anything else in the body is
             // the client's to send, not ours to store.
-            await putRecord(env, key, {
+            const record = {
                 subscription: { endpoint, keys: { p256dh, auth } },
                 tz, times: scheduled, lastSent,
-            });
+            };
+            // Registering the same thing again costs no write.
+            if (JSON.stringify(record) !== existingRaw) await putRecord(env, key, record);
             // The count is the app's proof that this Worker understands
             // `times` — an older one stores only `time` and omits this, which
             // is how the app knows to keep its in-app fallback running.

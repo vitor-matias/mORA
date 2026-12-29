@@ -29,6 +29,7 @@ import {
 } from '@/lib/nostr';
 import { relaysForAuthors } from '@/lib/relayList';
 import { PALAVRA_PUBLISHER } from './api';
+import { tagValue } from './results';
 
 const KIND_BADGE_AWARD = 8;
 const KIND_BADGE_DEFINITION = 30009;
@@ -45,10 +46,6 @@ const MAX_BADGES = 200;
     this read decides whether a write that replaces the whole badge list is
     allowed to proceed, so a relay still answering is worth waiting for. */
 const PROFILE_BADGE_READ_TIMEOUT_MS = 12_000;
-
-function tagValue(event: { tags: string[][] }, name: string): string | undefined {
-    return event.tags.find((tag) => tag[0] === name)?.[1];
-}
 
 export interface EarnedBadge {
     /** `30009:<publisher>:<d>` — the badge's identity, and what a profile
