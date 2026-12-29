@@ -670,7 +670,7 @@ export default function Liturgy() {
                                     const src = hourAudioUrl(import.meta.env.VITE_AUDIO_BASE_URL, selectedDateStr, 'missa',
                                         mass && mass.n > 1 ? `${mass.n}-${part}` : part);
                                     // shortcut: switching mode rebuilds the text, so a reading being played is stopped, not carried over.
-                                    return src && createPortal(<HourAudio src={src} label={label} className="my-3" events={pauseOthers} />, slot, src);
+                                    return src && createPortal(<HourAudio src={src} label={label} className="my-3" events={pauseOthers} text={articleRef} still={scroll.isScrolling} />, slot, src);
                                 })}
                                 {/* Not in the modes that follow the celebration, where the
                                     people's answer comes next. */}

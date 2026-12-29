@@ -937,6 +937,11 @@ html[data-theme="rosa"] {
   color: rgb(var(--rubric)) !important;
 }
 
+/* The words a recording is saying (src/lib/useReadAlong.ts). */
+::highlight(read-along) {
+  background-color: rgb(var(--rubric) / 0.2);
+}
+
 /* References and numbers inside the text ("Sl 118, 1-8", "Ant. 2") line up
    with the capitals and with each other, unlike the prose's old-style
    figures. The rubric spans carry the office's references. */

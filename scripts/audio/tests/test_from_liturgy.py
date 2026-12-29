@@ -149,6 +149,17 @@ def test_daily_run_writes_audio_and_manifest(monkeypatch, tmp_path):
                                   capture_output=True, text=True, check=True).stdout)
     expected = sum(0.2 + t["pause_after_ms"] / 1000 for t in manifest["tracks"])
     assert abs(length - expected) < 1 + 0.06 * len(manifest["tracks"])  # MP3 frames round each piece up
+    # What the page follows: each piece ends where its pause begins, and none of the words are in the manifest.
+    tracks = manifest["tracks"]
+    assert abs(manifest["seconds"] - length) < 0.2 and tracks[0]["start"] == 0
+    assert all(0.1 < t["end"] - t["start"] < 0.4 and t["letters"] > 0 for t in tracks)
+    assert all(a["end"] < b["start"] for a, b in zip(tracks, tracks[1:]))
+    assert "Senhor" not in json.dumps(manifest, ensure_ascii=False)
+
+
+def test_fingerprint_is_the_one_the_app_computes():
+    # src/lib/readAlong.test.ts expects the same of the same words.
+    assert daily.fingerprint("Glória ao Pai (rubrica),\n1 só Deus!") == {"letters": 18, "sum": 23807586}
 
 
 def test_epigraph_on_its_own_and_a_missing_closing_antiphon():
