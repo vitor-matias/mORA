@@ -80,7 +80,7 @@ def record(recording: dict, root: Path = REPO_ROOT) -> None:
     if [s["id"] for s in times["steps"]] != [s["id"] for s in recording["steps"]]:
         raise ValueError(f"{name}: a bead has nothing to say, so the app would not show the player")
     # A name of its own for each recording, so the timing file can never be paired with other audio.
-    # shortcut: replaced recordings stay in the bucket (some 10 MB each), delete them by hand if they pile up.
+    # A new name each time; r2.expired deletes the recording it replaces.
     audio = folder / f"{name}-{hashlib.sha256(joined.read_bytes()).hexdigest()[:12]}.mp3"
     os.replace(joined, audio)
     timing = folder / f"{name}.json"

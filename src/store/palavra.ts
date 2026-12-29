@@ -95,13 +95,13 @@ export function sanitizePlays(value: unknown): PalavraPlays {
     return trimPlays(clean);
 }
 
-/** Keep only `pubkey: true` pairs — the same reasoning as sanitizePlays, and
+/** Keep only `pubkey: boolean` pairs — the same reasoning as sanitizePlays, and
     it matters more here: a junk key that reads as truthy would publish. */
 export function sanitizeSharing(value: unknown): Record<string, boolean> {
     if (!value || typeof value !== 'object') return {};
     const clean: Record<string, boolean> = {};
     for (const [pubkey, on] of Object.entries(value as Record<string, unknown>)) {
-        if (on === true && /^[0-9a-f]{64}$/i.test(pubkey)) clean[pubkey] = true;
+        if (typeof on === 'boolean' && /^[0-9a-f]{64}$/i.test(pubkey)) clean[pubkey] = on;
     }
     return clean;
 }
@@ -326,7 +326,8 @@ interface PalavraState {
      *
      * A separate decision from the encrypted streak sync in the app store: one
      * shares a number with everyone, the other backs your own progress up to
-     * yourself. Turned on when an identity signs in (see auth.ts).
+     * yourself. On for an identity created here (see auth.ts); for one that
+     * signs in, absent until sync has read what it chose elsewhere.
      *
      * Per identity, not one global flag. Two accounts share a browser more
      * often than it looks — a shared device, or one person keeping a public
@@ -335,7 +336,11 @@ interface PalavraState {
      * whoever it discloses.
      */
     sharing: Record<string, boolean>;
-    setSharePalavraResults: (pubkey: string | null, share: boolean) => void;
+    /** When each choice was made (epoch ms), so that between devices the
+        latest wins. Absent or 0: a default, or from before this was kept. */
+    sharingAt: Record<string, number>;
+    /** `at` is only for a choice that was not made here and now. */
+    setSharePalavraResults: (pubkey: string | null, share: boolean, at?: number) => void;
 
     /**
      * Badges this device has already told this identity about, keyed
@@ -447,14 +452,18 @@ export const usePalavraStore = create<PalavraState>()(
             }),
 
             sharing: {},
-            setSharePalavraResults: (pubkey, share) => set((state) => {
+            sharingAt: {},
+            setSharePalavraResults: (pubkey, share, at) => set((state) => {
                 if (!pubkey) return {};
-                const next = { ...state.sharing };
-                // Delete rather than store false: an identity that has opted
-                // out reads the same as one that never opted in, and the map
-                // doesn't grow a row per account that ever touched the device.
-                if (share) next[pubkey] = true; else delete next[pubkey];
-                return { sharing: next };
+                // Always later than the choice it replaces, which may have
+                // come from a device whose clock runs ahead.
+                const when = at ?? Math.max(Date.now(), (state.sharingAt[pubkey] ?? 0) + 1);
+                // "Off" is stored, not deleted: sync turns sharing on for an
+                // identity with no recorded choice.
+                return {
+                    sharing: { ...state.sharing, [pubkey]: share },
+                    sharingAt: { ...state.sharingAt, [pubkey]: when },
+                };
             }),
 
             announcedBadges: {},
@@ -485,6 +494,7 @@ export const usePalavraStore = create<PalavraState>()(
                     plays: sanitizePlays(saved.plays),
                     practice: sanitizePlays(saved.practice),
                     sharing: sanitizeSharing(saved.sharing),
+                    sharingAt: saved.sharingAt && typeof saved.sharingAt === 'object' ? saved.sharingAt : {},
                     publishedResults: saved.publishedResults && typeof saved.publishedResults === 'object'
                         ? saved.publishedResults : {},
                     // Anything but a literal `true` (a stray string, a

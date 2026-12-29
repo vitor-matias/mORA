@@ -14,13 +14,13 @@ It tracks prayer **streaks** and can optionally sync them, your starred prayers 
 ## Data sources
 
 - Mass and Hours content: `apiapp.glauco.it` (GraphQL, Portuguese rite).
-- Liturgical calendar / colour: `liturgia.pt` ICS feed (fetched via a CORS proxy and cached in `localStorage`).
+- Liturgical calendar / colour: `liturgia.pt` ICS feed, mirrored onto Nostr by `server/agenda` and cached in `localStorage`.
 - Palavra verses: the Bíblia dos Capuchinhos corpus, quoted verbatim. See `server/palavra/README.md` for the licensing note.
 
 ## Tech stack
 
 - React 19 + TypeScript + Vite
-- Tailwind CSS (with `tailwindcss-animate`) and Radix UI primitives
+- Tailwind CSS (with `tailwindcss-animate`)
 - Zustand (persisted) for auth and app state
 - `nostr-tools` for Nostr identity and publishing
 - `vite-plugin-pwa` for offline/installable support

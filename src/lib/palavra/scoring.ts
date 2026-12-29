@@ -42,10 +42,6 @@ export function pointsFor(result: { tries: number; solved: boolean }): number {
     return MAX_GUESSES + 1 - result.tries;
 }
 
-/** The most a single day can be worth — the ceiling a month's total is read
-    against, and the bound the badge job checks a claim against. */
-export const MAX_DAILY_POINTS = MAX_GUESSES;
-
 /** How far back the archive offers to look. Twelve keeps a year of podiums
     reachable without offering months that predate the game itself. */
 export const MAX_ARCHIVE_MONTHS = 12;
@@ -87,6 +83,17 @@ export function monthDays(month: string, notAfter?: string): string[] {
         days.push(iso);
     }
     return days;
+}
+
+/** How far back the app looks for a finished game that never reached the
+    relays, today included (see publishMissingResults in nostr.ts). */
+export const CATCH_UP_DAYS = 7;
+
+/** Whether every result a month can still receive is in: `today` is past the
+    days on which the app would publish its last game late. */
+export function isSettled(month: string, today: string): boolean {
+    const past = new Date(Date.parse(`${today}T00:00:00Z`) - CATCH_UP_DAYS * 86_400_000);
+    return month < monthOf(past.toISOString());
 }
 
 /**

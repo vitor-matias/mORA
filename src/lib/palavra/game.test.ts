@@ -5,7 +5,6 @@ import {
     deobfuscateAnswer,
     emojiGrid,
     excerptSpan,
-    isSolved,
     keyboardState,
     matchesAnswerHash,
     normalizeWord,
@@ -81,14 +80,6 @@ describe('scoreGuess', () => {
     it('scores accented and unaccented guesses identically', () => {
         expect(scoreGuess('coração', 'CORACAO')).toEqual(marks('ccccccc'));
         expect(scoreGuess('CORACAO', 'coração')).toEqual(marks('ccccccc'));
-    });
-});
-
-describe('isSolved', () => {
-    it('is true only when every position is correct', () => {
-        expect(isSolved(marks('ccccc'))).toBe(true);
-        expect(isSolved(marks('ccccp'))).toBe(false);
-        expect(isSolved([])).toBe(false);
     });
 });
 

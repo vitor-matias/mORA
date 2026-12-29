@@ -11,19 +11,20 @@ import Home from './pages/Home'
 import Rosary from './pages/Rosary'
 import Liturgy from './pages/Liturgy'
 import LiturgiaHoras from './pages/LiturgiaHoras'
-import Profile from './pages/Profile'
-import LiturgicalDirectory from './pages/LiturgicalDirectory'
-import Palavra from './pages/Palavra'
 
 // The three text libraries carry the whole corpus — a few hundred prayers,
 // chaplets and hymns — and none of them is on the path a daily visit takes.
-// Splitting them keeps that weight out of the first load.
+// Splitting them, and the pages a visit rarely opens, keeps that weight out of
+// the first load; the service worker still fetches them all for offline use.
 const Devocionario = lazy(() => import('./pages/Devocionario'))
 const Chaplets = lazy(() => import('./pages/Chaplets'))
 const Canticos = lazy(() => import('./pages/Canticos'))
 const Semana = lazy(() => import('./pages/Semana'))
 const Confissao = lazy(() => import('./pages/Confissao'))
 const Evangelho = lazy(() => import('./pages/Evangelho'))
+const Profile = lazy(() => import('./pages/Profile'))
+const LiturgicalDirectory = lazy(() => import('./pages/LiturgicalDirectory'))
+const Palavra = lazy(() => import('./pages/Palavra'))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { generateSecretKey, nip19 } from 'nostr-tools';
 import { starredIds, useAppStore } from './app';
 import { useAuthStore } from './auth';
-import { usePalavraStore } from './palavra';
+import { sharesResults, usePalavraStore } from './palavra';
 
 const nsec = () => nip19.nsecEncode(generateSecretKey());
 const game = { guesses: ['PEDRA'], solved: true, ms: 1000 };
@@ -29,6 +29,25 @@ describe('signing in on a device another identity used', () => {
         useAuthStore.getState().logout();
         useAuthStore.getState().loginWithPrivateKey(key);
         expect(Object.keys(usePalavraStore.getState().plays)).toEqual(['2026-10-27']);
+    });
+
+    it('keeps result sharing off for someone who switched it off', () => {
+        const key = nsec();
+        const shares = () => sharesResults(usePalavraStore.getState(), useAuthStore.getState().login!.pubkey);
+        useAuthStore.getState().loginWithPrivateKey(key);
+        usePalavraStore.getState().setSharePalavraResults(useAuthStore.getState().login!.pubkey, false);
+        useAuthStore.getState().logout();
+        useAuthStore.getState().loginWithPrivateKey(key);
+        expect(shares()).toBe(false);
+    });
+
+    it('shares results at once only for an identity created here', () => {
+        const shares = () => sharesResults(usePalavraStore.getState(), useAuthStore.getState().login!.pubkey);
+        useAuthStore.getState().generateLocalKey();
+        expect(shares()).toBe(true);
+        // May have switched it off on another device: sync finds out.
+        useAuthStore.getState().loginWithPrivateKey(nsec());
+        expect(shares()).toBe(false);
     });
 
     it('starts a different identity clean', () => {

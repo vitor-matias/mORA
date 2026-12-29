@@ -21,7 +21,7 @@
 // choice. Nothing here touches anyone else's profile.
 //
 // Two things this file is careful about, because both are irreversible. It
-// refuses to award a month that has not finished, and it refuses to award one
+// refuses to award a month that can still receive results, and it refuses to award one
 // twice — an award is a permanent public event naming a person, and there is
 // no unsaying it.
 
@@ -46,6 +46,8 @@ import {
     newestPerDay,
 } from '../../src/lib/palavra/results.ts';
 import {
+    CATCH_UP_DAYS,
+    isSettled,
     liveThrough,
     monthDays,
     monthOf,
@@ -53,6 +55,7 @@ import {
     tallyMonth,
 } from '../../src/lib/palavra/scoring.ts';
 import { isEasterMonth } from '../../src/lib/palavra/easter.ts';
+import { loadSecretKey, sendTo } from '../relay.js';
 
 // Deduplicated: a repeated URL in PALAVRA_RELAYS would otherwise inflate
 // RELAYS.length and count the same relay's answer as two independent votes,
@@ -222,26 +225,6 @@ function badgeName(month) {
     return `Palavra — ${MONTH_NAMES[Number(mon) - 1]} ${year}`;
 }
 
-function loadSecretKey() {
-    const nsec = process.env.PALAVRA_NSEC;
-    if (!nsec) {
-        console.error('PALAVRA_NSEC is not set. Run `npm run keygen` and set it.');
-        process.exit(1);
-    }
-    let decoded;
-    try {
-        decoded = nip19.decode(nsec);
-    } catch {
-        console.error('PALAVRA_NSEC is not a valid nsec. Run `npm run keygen`.');
-        process.exit(1);
-    }
-    if (decoded.type !== 'nsec') {
-        console.error('PALAVRA_NSEC is not an nsec.');
-        process.exit(1);
-    }
-    return decoded.data;
-}
-
 // ── Relay I/O ────────────────────────────────────────────────────────────
 
 /**
@@ -379,30 +362,6 @@ export function newestVersions(events) {
     return [...rest, ...newest.values()];
 }
 
-function sendTo(url, event) {
-    return new Promise((resolve) => {
-        let settled = false;
-        const finish = (ok) => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            try { socket.close(); } catch { /* already closing */ }
-            resolve(ok);
-        };
-        const socket = new WebSocket(url);
-        const timer = setTimeout(() => finish(false), RELAY_TIMEOUT_MS);
-        socket.on('open', () => socket.send(JSON.stringify(['EVENT', event])));
-        socket.on('message', (raw) => {
-            try {
-                const msg = JSON.parse(raw.toString());
-                if (msg[0] === 'OK' && msg[1] === event.id) finish(msg[2] === true);
-            } catch { /* not for us */ }
-        });
-        socket.on('error', () => finish(false));
-        socket.on('close', () => finish(false));
-    });
-}
-
 /** Extra attempts broadcast() gives a relay that didn't ack, before counting
     it as a no. This is the one publish that has to clear quorum, so a
     transient timeout — as opposed to a real rejection — is worth a retry. */
@@ -427,7 +386,7 @@ async function broadcast(event) {
     const accepted = new Set();
     for (let attempt = 0; attempt < BROADCAST_ATTEMPTS && accepted.size < RELAY_QUORUM; attempt++) {
         const results = await Promise.all(
-            outstanding.map(async (url) => [url, await sendTo(url, event)]),
+            outstanding.map(async (url) => [url, await sendTo(WebSocket, url, event, RELAY_TIMEOUT_MS)]),
         );
         outstanding = results.filter(([, ok]) => !ok).map(([url]) => url);
         for (const [url, ok] of results) if (ok) accepted.add(url);
@@ -591,6 +550,13 @@ async function main() {
         process.exit(1);
     }
 
+    // Over, but the app still publishes games it could not send on the day. The
+    // daily run waits quietly for its turn; asked for by name, it is an error.
+    if (!isSettled(month, utcToday()) && !dryRun) {
+        console.log(`${month} can still receive results: the app publishes them up to ${CATCH_UP_DAYS} days late. Not awarding yet.`);
+        process.exit(monthArg ? 1 : 0);
+    }
+
     // Read before signing: a dry run of an unfinished month shouldn't need the
     // publisher's key at all, since it never publishes.
     const { podium, unreadRelays, saturatedDays } = await podiumFor(month);
@@ -656,7 +622,7 @@ async function main() {
         process.exit(1);
     }
 
-    const secretKey = loadSecretKey();
+    const secretKey = loadSecretKey(nip19);
     const pubkey = getPublicKey(secretKey);
     const { awarded, unread } = await alreadyAwarded(pubkey, month);
     if (!hasQuorum(unread)) {

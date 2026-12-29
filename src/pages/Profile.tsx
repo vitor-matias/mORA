@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useAuthStore, localNsec, localPrivkeyHex } from "@/store/auth";
+import { currentPubkey, useAuthStore, localNsec, localPrivkeyHex } from "@/store/auth";
 import type { BunkerLogin } from "@/lib/signer";
 import { useAppStore, CONTENT_FONT_SCALE, type ThemeMode, type FontSize, type FontFamily } from "@/store/app";
 import { sharesResults, usePalavraStore } from "@/store/palavra";
@@ -17,6 +17,7 @@ import { useTranslations } from "@/lib/i18n";
 import { fetchNostrProfile, publishNostrProfile } from "@/lib/nostr";
 import { isPushConfigured, enablePushReminder, disablePushReminder, enqueuePushSync } from "@/lib/push";
 import { pushTimes } from "@/lib/useNotifications";
+import { syncNostrNow } from "@/lib/useNostrSync";
 
 /** Long enough to cover picking an hour then a minute, short enough that the
     registration still feels immediate. */
@@ -62,7 +63,7 @@ function ReminderRow({ label, time, defaultTime, onChange }: {
 }
 
 export default function Profile() {
-    const { login, lockedPubkey, protectedKey, isLocked, autoUnlock, setAutoUnlock, setProtectedKey, unlockWithKey, signIn, loginWithNip07, loginWithPrivateKey, generateLocalKey, logout, setProfile } = useAuthStore();
+    const { login, lockedPubkey, protectedKey, isLocked, autoUnlock, setAutoUnlock, setProtectedKey, unlockWithKey, signIn, loginWithNip07, loginWithPrivateKey, generateLocalKey, logout, profile, setProfile } = useAuthStore();
     // One login record replaces the old pubkey/privkey/isNip07/bunker
     // quadruple; everything the page used to branch on is its `type`.
     const pubkey = login?.pubkey ?? lockedPubkey;
@@ -84,9 +85,17 @@ export default function Profile() {
     const t = useTranslations().profile;
 
     const [isEditingProfile, setIsEditingProfile] = useState(false);
-    const [profileName, setProfileName] = useState("");
-    const [profilePicture, setProfilePicture] = useState("");
+    // Only what was typed, and for whom: the rest shows the published profile,
+    // and saving sends nothing the user didn't change. Keyed by identity, so
+    // one account's edits can't be shown or published under the next.
+    const [typed, setTyped] = useState<{ pubkey: string | null; name?: string; picture?: string } | null>(null);
+    const edits = typed?.pubkey === pubkey ? typed : null;
+    const edit = (change: { name?: string; picture?: string }) =>
+        setTyped((prev) => ({ ...(prev?.pubkey === pubkey ? prev : null), ...change, pubkey }));
+    const profileName = edits?.name ?? (profile?.name || profile?.display_name || "");
+    const profilePicture = edits?.picture ?? (profile?.picture || "");
     const [isSaving, setIsSaving] = useState(false);
+    const [saveError, setSaveError] = useState(false);
 
     const [pictureError, setPictureError] = useState("");
     const [isProcessingPicture, setIsProcessingPicture] = useState(false);
@@ -369,7 +378,7 @@ export default function Profile() {
         setPictureError("");
         setIsProcessingPicture(true);
         try {
-            setProfilePicture(await fileToAvatarDataUrl(file));
+            edit({ picture: await fileToAvatarDataUrl(file) });
         } catch (error) {
             setPictureError(error instanceof Error ? error.message : 'Não foi possível usar esta imagem.');
         } finally {
@@ -410,34 +419,40 @@ export default function Profile() {
     };
 
     useEffect(() => {
-        if (pubkey) {
-            fetchNostrProfile(pubkey).then(p => {
-                if (p) {
-                    setProfileName(p.name || p.display_name || "");
-                    setProfilePicture(p.picture || "");
-                }
-            });
-        }
-    }, [pubkey]);
+        if (!pubkey) return;
+        let cancelled = false;
+        fetchNostrProfile(pubkey).then(p => {
+            if (!cancelled && p) setProfile(p);
+        });
+        return () => { cancelled = true; };
+    }, [pubkey, setProfile]);
+
+    const closeProfileForm = () => {
+        setTyped(null);
+        setSaveError(false);
+        setPictureError("");
+        setIsEditingProfile(false);
+    };
 
     const handleSaveProfile = async () => {
+        if (edits?.name === undefined && edits?.picture === undefined) return closeProfileForm();
         setIsSaving(true);
+        setSaveError(false);
         try {
             // Both name fields from the one box the form shows. Clients
             // differ on which they read, and leaving `display_name` at its old
             // value would rename you in some apps and not others.
-            const edits = {
-                name: profileName,
-                display_name: profileName,
-                picture: profilePicture,
-            };
+            //
             // The merged profile comes back from the publish, so this device
             // keeps the fields the form doesn't show instead of forgetting
             // them until the next fetch.
-            setProfile(await publishNostrProfile(edits));
-            setIsEditingProfile(false);
+            const saved = await publishNostrProfile({ name: edits.name, display_name: edits.name, picture: edits.picture });
+            if (currentPubkey() !== pubkey) return;
+            setProfile(saved);
+            closeProfileForm();
         } catch (e) {
             console.error(e);
+            setSaveError(true);
         } finally {
             setIsSaving(false);
         }
@@ -687,7 +702,7 @@ export default function Profile() {
                                 <input
                                     type="text"
                                     value={profileName}
-                                    onChange={e => setProfileName(e.target.value)}
+                                    onChange={e => edit({ name: e.target.value })}
                                     placeholder="O teu nome..."
                                     className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-4 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-liturgy-700 dark:focus:ring-liturgy-400 outline-hidden"
                                 />
@@ -718,7 +733,7 @@ export default function Profile() {
                                     {profilePicture && (
                                         <button
                                             type="button"
-                                            onClick={() => { setProfilePicture(""); setPictureError(""); }}
+                                            onClick={() => { edit({ picture: "" }); setPictureError(""); }}
                                             className="text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300 transition-colors"
                                         >
                                             Remover
@@ -739,14 +754,17 @@ export default function Profile() {
                                 <input
                                     type="url"
                                     value={profilePicture.startsWith('data:') ? '' : profilePicture}
-                                    onChange={e => setProfilePicture(e.target.value)}
+                                    onChange={e => edit({ picture: e.target.value })}
                                     placeholder={profilePicture.startsWith('data:') ? 'A usar a imagem carregada' : 'https://'}
                                     className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-4 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-liturgy-700 dark:focus:ring-liturgy-400 outline-hidden"
                                 />
                             </div>
+                            {saveError && (
+                                <p role="alert" className="text-xs text-red-600 dark:text-red-400">Não foi possível guardar o perfil. Tenta outra vez.</p>
+                            )}
                             <div className="flex gap-2 pt-2">
                                 <button
-                                    onClick={() => setIsEditingProfile(false)}
+                                    onClick={closeProfileForm}
                                     className="flex-1 py-2 px-4 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-xl text-sm font-medium transition-colors"
                                     disabled={isSaving}
                                 >
@@ -967,7 +985,11 @@ export default function Profile() {
                             </p>
                         </div>
                         <button
-                            onClick={() => setSharePalavraResults(palavraPubkey, !sharePalavraResults)}
+                            onClick={() => {
+                                setSharePalavraResults(palavraPubkey, !sharePalavraResults);
+                                // Now, so the other devices follow it.
+                                syncNostrNow();
+                            }}
                             role="switch"
                             aria-checked={sharePalavraResults}
                             aria-label={tPalavra.shareToggle}

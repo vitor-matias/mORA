@@ -29,6 +29,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { answerHash, normalizeWord, obfuscateAnswer } from './palavra.js';
 import { VERSES } from './verses.js';
+import { loadSecretKey, sendTo } from '../relay.js';
 
 
 const configuredRelays = (process.env.PALAVRA_RELAYS ?? '')
@@ -155,28 +156,6 @@ export function buildPuzzle(date) {
     };
 }
 
-function loadSecretKey() {
-    const nsec = process.env.PALAVRA_NSEC;
-    if (!nsec) {
-        console.error('PALAVRA_NSEC is not set. Run `npm run keygen` and set it.');
-        process.exit(1);
-    }
-    let decoded;
-    try {
-        decoded = nip19.decode(nsec);
-    } catch {
-        // nip19.decode throws on anything that isn't valid bech32, and a typo
-        // in an env file is the likeliest way to get here.
-        console.error('PALAVRA_NSEC is not a valid nsec. Run `npm run keygen`.');
-        process.exit(1);
-    }
-    if (decoded.type !== 'nsec') {
-        console.error('PALAVRA_NSEC is not an nsec.');
-        process.exit(1);
-    }
-    return decoded.data;
-}
-
 /** Newer wins; equal timestamps break on the lower id, as relays do. */
 function supersedes(candidate, held) {
     if (!held) return true;
@@ -253,30 +232,6 @@ async function publishedDates(pubkey, sinceDays) {
     return { all, perRelay: reads };
 }
 
-function sendTo(url, event) {
-    return new Promise((resolve) => {
-        let settled = false;
-        const finish = (ok) => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            try { socket.close(); } catch { /* already closing */ }
-            resolve(ok);
-        };
-        const socket = new WebSocket(url);
-        const timer = setTimeout(() => finish(false), RELAY_TIMEOUT_MS);
-        socket.on('open', () => socket.send(JSON.stringify(['EVENT', event])));
-        socket.on('message', (raw) => {
-            try {
-                const msg = JSON.parse(raw.toString());
-                if (msg[0] === 'OK' && msg[1] === event.id) finish(msg[2] === true);
-            } catch { /* not for us */ }
-        });
-        socket.on('error', () => finish(false));
-        socket.on('close', () => finish(false));
-    });
-}
-
 async function publish(date, secretKey) {
     const puzzle = buildPuzzle(date);
     const event = finalizeEvent({
@@ -291,7 +246,7 @@ async function publish(date, secretKey) {
         content: JSON.stringify(puzzle),
     }, secretKey);
 
-    const results = await Promise.all(RELAYS.map((url) => sendTo(url, event)));
+    const results = await Promise.all(RELAYS.map((url) => sendTo(WebSocket, url, event, RELAY_TIMEOUT_MS)));
     const accepted = results.filter(Boolean).length;
     console.log(`${date}  ${puzzle.ref.padEnd(20)} ${puzzle.length} letras  → ${accepted}/${RELAYS.length} relays`);
     // One relay is enough for the puzzle to exist; zero is a failed day.
@@ -340,7 +295,7 @@ async function healRelays(already, perRelay) {
             // Holding an older version of the day counts as lacking this one.
             if (!supersedes(event, perRelay[i].found.get(date))) continue;
             lacking++;
-            if (await sendTo(url, event)) sent++;
+            if (await sendTo(WebSocket, url, event, RELAY_TIMEOUT_MS)) sent++;
         }
         if (lacking > 0) console.log(`${url}  healed ${sent}/${lacking} days it lacked`);
     }));
@@ -350,7 +305,7 @@ async function healRelays(already, perRelay) {
 
 async function main() {
     const args = process.argv.slice(2);
-    const secretKey = loadSecretKey();
+    const secretKey = loadSecretKey(nip19);
     const pubkey = getPublicKey(secretKey);
     console.log(`publisher ${pubkey}`);
     console.log(`relays    ${RELAYS.join(', ')}\n`);

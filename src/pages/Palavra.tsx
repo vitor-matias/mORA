@@ -35,7 +35,6 @@ import { unlockIfNeeded } from '@/lib/nostr';
 import { publishKey, usePublishStatus } from '@/lib/palavra/publishStatus';
 import { blocksPlay, dayNotice } from '@/lib/palavra/dayNotice';
 import { useTranslations } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
 
 const EMPTY_PLAY = { guesses: [] as string[], solved: false, ms: 0 };
 
@@ -874,13 +873,13 @@ export default function Palavra() {
                                             // Blurred words are unreadable, so
                                             // they are kept from screen readers
                                             // and text selection too.
-                                            className={cn(
+                                            className={[
                                                 'palavra-verse-word',
                                                 !shown && 'palavra-verse-hidden',
                                                 (w < excerptFirst || w > excerptLast) && 'palavra-verse-arriving',
                                                 // Solved elsewhere and synced in: no unblur either.
                                                 over && finishedHere !== challenge.date && 'transition-none',
-                                            )}
+                                            ].filter(Boolean).join(' ')}
                                             aria-hidden={shown ? undefined : true}
                                         >
                                             {parts.map((part, i) => (

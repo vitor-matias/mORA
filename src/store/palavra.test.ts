@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
     derivePalavraStats,
     sanitizePlays,
+    sanitizeSharing,
     mergePalavraPlays,
     playsEqual,
     type PalavraPlay,
@@ -124,6 +125,11 @@ describe('derivePalavraStats', () => {
         expect(stats.plays).toBe(1);
         expect(stats.wins).toBe(1);
     });
+});
+
+it('restores a sharing choice, off as well as on, and nothing that is not one', () => {
+    const [on, off, junk] = ['a', 'b', 'c'].map((c) => c.repeat(64));
+    expect(sanitizeSharing({ [on]: true, [off]: false, [junk]: 'yes', short: true })).toEqual({ [on]: true, [off]: false });
 });
 
 describe('sanitizePlays', () => {
