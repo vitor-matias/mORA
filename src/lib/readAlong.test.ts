@@ -68,6 +68,11 @@ describe('findPassages', () => {
             .toEqual(['Deus amou o mundo (cf. Jo 3, 16) e deu-nos o Filho.', 'Assim (diz o Senhor.', 'Vinde a mim) todos.']);
     });
 
+    it('closes a bracket only with its own kind, as the recording does', () => {
+        expect(marked('<p>Pai [ver (cf. Jo) e mais] do céu.</p>', ['Pai do céu.']).map(([, text]) => text))
+            .toEqual(['Pai [ver (cf. Jo) e mais] do céu.']);
+    });
+
     it('finds nothing in another text or an empty one', () => {
         expect(marked('<p>Outro texto.</p>', ['Louvai o Senhor.'])).toEqual([]);
         expect(marked('', ['Louvai o Senhor.'])).toEqual([]);

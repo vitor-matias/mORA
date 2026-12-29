@@ -38,7 +38,7 @@ function readPage(root: Node): PageText {
     const page: PageText = { codes: [], nodes: [], offsets: [], edges: new Set([0]), stops: new Set() };
     const edge = () => page.edges.add(page.codes.length);
     // How many letters came before a bracket still open. What is in brackets (a citation) is not said.
-    let opened: number | null = null;
+    let opened: { at: number; closer: string } | null = null;
     const dropBracketed = (from: number) => {
         page.codes.length = page.nodes.length = page.offsets.length = from;
         for (const set of [page.edges, page.stops]) for (const at of set) if (at > from) set.delete(at);
@@ -53,9 +53,9 @@ function readPage(root: Node): PageText {
                         page.offsets.push(offset);
                     } else if (!MARK.test(c)) {
                         edge();
-                        if (/[([]/.test(c)) opened ??= page.codes.length;
-                        if (/[)\]]/.test(c) && opened !== null) {
-                            dropBracketed(opened);
+                        if (/[([]/.test(c)) opened ??= { at: page.codes.length, closer: c === '(' ? ')' : ']' };
+                        if (opened !== null && c === opened.closer) {
+                            dropBracketed(opened.at);
                             opened = null;
                         }
                         if (/[.!?;:]/.test(c)) page.stops.add(page.codes.length);

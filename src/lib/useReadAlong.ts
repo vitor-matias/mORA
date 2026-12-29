@@ -14,6 +14,8 @@ const SLACK = 40;
 // unpainted.
 const lines = Object.assign(document.createElement('div'), { id: 'read-along' });
 let drawnBy: object | null = null;
+// The player last started: only its words are drawn, so a paused one that is sought does not take the line.
+let voice: object | null = null;
 
 /** Draws a line under each line of text in `range`. */
 function underline(range: Range): void {
@@ -101,7 +103,7 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
     const onTime = (audio: HTMLAudioElement) => {
         const root = text?.current;
         // readyState 0: the source is being swapped for the downloaded copy, and the time means nothing.
-        if (!cues.current || !root || audio.readyState === 0) return;
+        if (!cues.current || !root || audio.readyState === 0 || voice !== self.current) return;
         if (!(Math.abs(audio.duration - cues.current.seconds) <= SAME_LENGTH)) return;
         const printed = root.textContent ?? '';
         // The text changes under the recording: a folded Invitatório, another mode of the Mass.
@@ -110,6 +112,8 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
             clear();
             reached.current = null; // it may be in text no longer on the page
         }
+        // Auto-scroll moves the page, so where we were then says nothing of the reader.
+        if (still) reached.current = null;
         const passage = passageAt(found.current.passages, audio.currentTime);
         if (passage === current.current) {
             if (passage && drawnBy === self.current) underline(passage.range); // the text may have moved
@@ -123,14 +127,13 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
         // Paused, nothing else would draw the line again where the text has moved.
         reflow.current = new ResizeObserver(() => { if (drawnBy === self.current) underline(passage.range); });
         reflow.current.observe(root);
-        if (!passage.repeat) setFollowing(true); // a repeat does not say whether the reader is still here
-        // A response said again further up is marked, but the page does not go back and forth for it.
-        if (still) reached.current = null; // auto-scroll moves the page, so where we were says nothing of the reader
-        if (still || audio.paused || passage.repeat) return;
         // A reader who has scrolled away from the words is left alone until they are back, or press play or seek.
-        const away = reached.current && !inView(reached.current) && performance.now() - glided.current > GLIDE_MS + 100;
+        const away = !!reached.current && !inView(reached.current) && performance.now() - glided.current > GLIDE_MS + 100;
+        if (away) setFollowing(false);
+        else if (!passage.repeat) setFollowing(true); // a repeat does not say whether the reader is still here
+        // A response said again further up is marked, but the page does not go back and forth for it.
+        if (still || audio.paused || passage.repeat) return;
         reached.current = passage.range;
-        setFollowing(!away);
         if (away) return;
         const by = passage.range.getBoundingClientRect().top - Math.max(window.innerHeight * 0.3, 180); // clear of the bars
         if (Math.abs(by) <= SLACK) return;
@@ -143,6 +146,7 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
 
     const onPlay = () => {
         setPlaying(true);
+        voice = self.current;
         if (!text) return;
         // Another reading was paused for this one; this one may have no timings to draw over its line.
         if (drawnBy !== self.current) {
