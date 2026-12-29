@@ -84,7 +84,7 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
     const self = useRef({});
     const reflow = useRef<ResizeObserver | null>(null);
     const stopGlide = useRef<(() => void) | null>(null);
-    const fetching = useRef(false); // the glide under way is the quick one, to words off screen
+    const fetching = useRef<Passage | null>(null); // the words off screen the quick glide is after
     const [playing, setPlaying] = useState(false);
     const [following, setFollowing] = useState(false);
     // Reading along, nothing touches the screen, and it would go dark.
@@ -111,7 +111,7 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
         const by = moveFor(box, through, window.innerHeight);
         if (Math.abs(by) <= SLACK) return;
         const off = box.bottom < 0 || box.top > window.innerHeight;
-        if (stopGlide.current && (!off || fetching.current)) return; // on its way
+        if (stopGlide.current && (!off || fetching.current === passage)) return; // on its way
         lenis?.reset();
         stopGlide.current?.();
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -119,7 +119,7 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
             glided.current = performance.now();
             return;
         }
-        fetching.current = off;
+        fetching.current = off ? passage : null;
         const duration = off ? Math.min(1500, 600 + 0.4 * Math.abs(by)) : (Math.abs(by) / SPEED) * 1000;
         stopGlide.current = glide(by, duration, () => {
             stopGlide.current = null;

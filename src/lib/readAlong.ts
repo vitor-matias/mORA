@@ -23,8 +23,8 @@ const MARK = /\p{M}/u;
 const BLOCK = /^(?:P|DIV|H[1-6]|BR|HR|LI|UL|DETAILS|SUMMARY|BUTTON)$/;
 // Printed, not said: the page's red markers (V., R., Ant.).
 // A reading's header and commentary are never read, and its title often quotes the very words of the Alleluia.
-// The guided Mass prints the Alleluia verse inside its header, which is therefore read.
-const UNSAID = '.rubric, [style*="#ff0000" i], .reading-section-header:not(#aleluia), .reading-commentary';
+// Only those headers: the Missal prints the Alleluia or Lent acclamation inside its own, which is therefore read.
+const UNSAID = '.rubric, [style*="#ff0000" i], .reading-section-header:is([id^="leitura"], [id^="salmo"], [id^="evangelho"]), .reading-commentary';
 
 interface PageText {
     codes: number[];
@@ -36,14 +36,15 @@ interface PageText {
     stops: Set<number>;
 }
 
-// The most letters a bracket may hold. One left open must not take a later one's closer and hide all between.
+// The most letters a bracket may hold across paragraphs. One left open must not take a later one's closer and hide all between.
 const ASIDE = 300;
 
 function readPage(root: Node): PageText {
     const page: PageText = { codes: [], nodes: [], offsets: [], edges: new Set([0]), stops: new Set() };
     const edge = () => page.edges.add(page.codes.length);
     // How many letters came before a bracket still open. What is in brackets (a citation) is not said.
-    let opened: { at: number; closer: string } | null = null;
+    let opened: { at: number; closer: string; paragraph: number } | null = null;
+    let paragraph = 0;
     const dropBracketed = (from: number) => {
         page.codes.length = page.nodes.length = page.offsets.length = from;
         for (const set of [page.edges, page.stops]) for (const at of set) if (at > from) set.delete(at);
@@ -58,10 +59,10 @@ function readPage(root: Node): PageText {
                         page.offsets.push(offset);
                     } else if (!MARK.test(c)) {
                         edge();
-                        if (opened && page.codes.length - opened.at > ASIDE) opened = null;
-                        if (/[([]/.test(c)) opened ??= { at: page.codes.length, closer: c === '(' ? ')' : ']' };
+                        // Within a paragraph the first one holds, as in the recording; a later paragraph's replaces one left open.
+                        if (/[([]/.test(c) && opened?.paragraph !== paragraph) opened = { at: page.codes.length, closer: c === '(' ? ')' : ']', paragraph };
                         if (opened !== null && c === opened.closer) {
-                            dropBracketed(opened.at);
+                            if (opened.paragraph === paragraph || page.codes.length - opened.at <= ASIDE) dropBracketed(opened.at);
                             opened = null;
                         }
                         if (/[.!?;:]/.test(c)) page.stops.add(page.codes.length);
@@ -71,6 +72,7 @@ function readPage(root: Node): PageText {
             }, 0);
             return;
         }
+        if (node.nodeName === 'P') paragraph++;
         const apart = BLOCK.test(node.nodeName) || (node instanceof Element && node.matches(UNSAID));
         if (apart) edge();
         if (!(node instanceof Element && node.matches(UNSAID))) node.childNodes.forEach(visit);

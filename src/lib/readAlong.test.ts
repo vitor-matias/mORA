@@ -76,14 +76,21 @@ describe('findPassages', () => {
     });
 
     it('marks nothing in a reading’s title, which is not read, however like the Alleluia verse', () => {
-        expect(marked('<p class="reading-section-header">EVANGELHO <span class="reading-title">«Luz para se revelar às nações»</span></p><p>Luz para se revelar às nações.</p>',
+        expect(marked('<p class="reading-section-header" id="evangelho">EVANGELHO <span class="reading-title">«Luz para se revelar às nações»</span></p><p>Luz para se revelar às nações.</p>',
             ['Luz para se revelar às nações']).map(([, text]) => text))
             .toEqual(['Luz para se revelar às nações.']);
     });
 
-    it('reads the guided Mass’s Alleluia verse, printed in its header', () => {
-        expect(marked('<p class="reading-section-header" id="aleluia"><span class="reading-title">Luz para se revelar às nações</span></p><p class="reading-section-header">EVANGELHO <span class="reading-title">«Luz para se revelar às nações»</span></p>',
+    it('reads the guided Mass’s Alleluia or Lent acclamation, printed in its header', () => {
+        expect(marked('<p class="reading-section-header" id="aclamacao-antes-do-evangelho"><span class="reading-title">Luz para se revelar às nações</span></p><p class="reading-section-header" id="evangelho">EVANGELHO <span class="reading-title">«Luz para se revelar às nações»</span></p>',
             ['Luz para se revelar às nações'])).toHaveLength(1);
+    });
+
+    it('passes over a long aside closed in its paragraph, and is not confused by one left open before it', () => {
+        const aside = `Antes (${'uma nota '.repeat(45)}) e depois.`;
+        expect(marked(`<p>${aside}</p>`, ['Antes e depois.'])).toHaveLength(1);
+        expect(marked('<p>Assim (diz o Senhor.</p><p>Pai (nota) do céu.</p>', ['Assim (diz o Senhor.', 'Pai do céu.']))
+            .toHaveLength(2);
     });
 
     it('closes a bracket only with its own kind, as the recording does', () => {
