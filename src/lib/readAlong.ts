@@ -195,8 +195,8 @@ export function passageAt(passages: Passage[], time: number): Passage | undefine
  * Bible app does: not at all while they are within the reading area, clear of the header and the player; once they are
  * not, far enough to bring them to its top. Words taller than the area go by the line being said.
  */
-export function moveFor(box: { top: number; bottom: number }, through: number, height: number): number {
-    const top = Math.max(height * 0.15, 120);
+export function moveFor(box: { top: number; bottom: number }, through: number, height: number, covered = 0): number {
+    const top = Math.max(height * 0.15, 120, covered + 16);
     const bottom = height - Math.max(height * 0.2, 170);
     const fits = box.bottom - box.top <= bottom - top;
     const point = fits ? box.top : box.top + through * (box.bottom - box.top);

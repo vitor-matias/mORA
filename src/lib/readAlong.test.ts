@@ -135,5 +135,10 @@ describe('moveFor', () => {
         expect(moveFor({ top: 200, bottom: 1200 }, 0.2, 800)).toBe(0);
         expect(moveFor({ top: 200, bottom: 1200 }, 0.6, 800)).toBe(680);
     });
-});
 
+    it('keeps them below what covers the top of the page', () => {
+        // The docked player under a phone's notch: words behind it are moved out, and others brought just below it.
+        expect(moveFor({ top: 140, bottom: 170 }, 0, 912, 185)).toBe(-61);
+        expect(moveFor({ top: 800, bottom: 860 }, 0, 912, 185)).toBe(599);
+    });
+});

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { findPassages, passageAt, readCues, type Cues, type Passage, moveFor } from '@/lib/readAlong';
 import { lenis } from '@/lib/smoothScroll';
+import { collapsedBottom } from '@/lib/useDockTop';
 import { useWakeLock } from '@/lib/useWakeLock';
 
 // How far a recording's length may be from its timings' (seconds) before they are of different recordings.
@@ -65,6 +66,15 @@ function glide(by: number, duration: number, ended: () => void): () => void {
     return stop;
 }
 
+/** How far down the page's top is covered: by the collapsed title bar, or by the player docked under it. */
+function coveredTop(audio: HTMLAudioElement): number {
+    const box = audio.parentElement;
+    const style = box && getComputedStyle(box);
+    if (box && style?.position === 'sticky') return parseFloat(style.top) + box.offsetHeight;
+    const header = document.querySelector<HTMLElement>('header[data-page-header].page-header');
+    return header ? collapsedBottom(header) : 0;
+}
+
 /** Whether any of it is on screen. */
 function inView(range: Range): boolean {
     const { top, bottom } = range.getBoundingClientRect();
@@ -110,9 +120,10 @@ export function useReadAlong(src: string, text?: RefObject<HTMLElement | null>, 
         const until = passages[passages.indexOf(passage) + 1]?.start ?? audio.duration;
         const through = Math.min(1, Math.max(0, (audio.currentTime - passage.start) / (until - passage.start || 1)));
         const box = passage.range.getBoundingClientRect();
-        const by = moveFor(box, through, window.innerHeight);
+        const covered = coveredTop(audio);
+        const by = moveFor(box, through, window.innerHeight, covered);
         if (Math.abs(by) <= SLACK) return;
-        const off = box.bottom < 0 || box.top > window.innerHeight;
+        const off = box.bottom < 0 || box.top > window.innerHeight - 100; // unseen: below the screen or under the tab bar
         if (stopGlide.current && (!off || fetching.current === passage)) return; // on its way
         lenis?.reset();
         stopGlide.current?.();

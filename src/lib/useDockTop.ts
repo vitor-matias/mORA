@@ -1,5 +1,11 @@
 import { useEffect, useState, type DependencyList } from "react";
 
+/** Where `header` ends once collapsed: its frosted layer stops --bar-shift above the header's own box. */
+export function collapsedBottom(header: HTMLElement): number {
+    const style = getComputedStyle(header);
+    return Math.round(parseFloat(style.top) + header.offsetHeight - (parseFloat(style.getPropertyValue('--bar-shift')) || 0));
+}
+
 /**
  * Where the collapsed title bar ends, for a player that docks under it; measured, as its height follows the
  * text size. `deps` are what can replace the header.
@@ -9,12 +15,11 @@ export function useDockTop(deps: DependencyList): number {
     useEffect(() => {
         const header = document.querySelector<HTMLElement>('header[data-page-header]');
         if (!header) return;
-        // The collapsed bar's frosted layer ends --bar-shift above the header's own box, and the text must not show in between.
+        // The text must not show between the bar and the player.
         const measure = () => {
             // From xl it does not collapse; it is still watched, for a window narrowed later.
             if (!header.classList.contains('page-header')) return;
-            const style = getComputedStyle(header);
-            setDockTop(Math.round(parseFloat(style.top) + header.offsetHeight - (parseFloat(style.getPropertyValue('--bar-shift')) || 0)));
+            setDockTop(collapsedBottom(header));
         };
         const watch = new ResizeObserver(measure);
         watch.observe(header);
