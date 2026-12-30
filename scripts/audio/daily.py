@@ -11,8 +11,10 @@ With R2_BUCKET set (see r2.py), existing audio is fetched from the bucket first 
 """
 
 import argparse
+import re
 import subprocess
 import sys
+import unicodedata
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -20,7 +22,7 @@ from zoneinfo import ZoneInfo
 import r2
 from from_liturgy import HOURS, fetch, recordings, write_json
 from generate_audio import REPO_ROOT, generate
-from join import join
+from join import join, seconds
 from synthesizer import render
 
 ERRORS = (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.CalledProcessError)
@@ -48,6 +50,26 @@ def synthesize(data: dict, render, root: Path, dry_run: bool = False):
             r2.push_pieces(root / "public")
 
 
+def fingerprint(text: str) -> dict:
+    """What the page needs to find a piece in its own text (src/lib/readAlong.ts): its number of letters and a sum
+    of them. Never the words: the texts are copyrighted and the bucket is public."""
+    plain = unicodedata.normalize("NFD", re.sub(r"\[[^\]]*\]|\([^)]*\)", "", text)).lower()
+    letters = [c for c in plain if unicodedata.category(c)[0] in "LN"]
+    total = 0
+    for letter in letters:
+        total = (total * 31 + ord(letter)) & 0xFFFFFFFF
+    return {"letters": len(letters), "sum": total}
+
+
+def timed(manifest: dict, data: dict, starts: list[float], length: float) -> dict:
+    """The manifest with the second at which each piece starts and stops being said, for the text to follow."""
+    texts = {section["id"]: section["raw_text"] for section in data["sections"]}
+    tracks = [{**track, "start": round(start, 2), "end": round(following - track["pause_after_ms"] / 1000, 2),
+               **fingerprint(texts[track["section_id"]])}
+              for track, start, following in zip(manifest["tracks"], starts, [*starts[1:], length])]
+    return {**manifest, "seconds": round(length, 2), "tracks": tracks}
+
+
 def run(day: str, hours, dry_run: bool, root: Path = REPO_ROOT) -> list[str]:
     """Return one line per failed Hour; a failure does not stop the others."""
     try:
@@ -66,8 +88,9 @@ def run(day: str, hours, dry_run: bool, root: Path = REPO_ROOT) -> list[str]:
                     print(f"{day} {data['hour']}: {len(data['sections'])} sections, {len(unique)} different, "
                           f"{sum(len(t.encode()) for t in unique)} bytes")
                 else:
-                    write_json(root / "public" / "manifests" / f"{name}.json", manifest)
-                    join(manifest, root / "public" / "audio" / "hours" / f"{name}.mp3", root / "public")
+                    recording = root / "public" / "audio" / "hours" / f"{name}.mp3"
+                    starts = join(manifest, recording, root / "public", timed=True)
+                    write_json(root / "public" / "manifests" / f"{name}.json", timed(manifest, data, starts, seconds(recording)))
                     if r2.enabled():
                         r2.push_hour(root / "public", name)
                     print(f"{day} {data['hour']}: {synthesized} synthesized, "

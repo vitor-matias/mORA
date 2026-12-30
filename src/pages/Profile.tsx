@@ -75,7 +75,7 @@ export default function Profile() {
     const nsec = useAuthStore(localNsec) ?? "";
     // The passkey vault predates the login record and speaks hex.
     const privkeyHex = useAuthStore(localPrivkeyHex);
-    const { theme, setTheme, notificationTime, setNotificationTime, hourReminders, setHourReminder, weeklySummary, setWeeklySummary, weeklySummaryTime, setWeeklySummaryTime, pushSubscribed, rosaryMode, setRosaryMode, fontSize, setFontSize, fontFamily, setFontFamily, shareStreaks, setShareStreaks } = useAppStore();
+    const { theme, setTheme, notificationTime, setNotificationTime, hourReminders, setHourReminder, weeklySummary, setWeeklySummary, weeklySummaryTime, setWeeklySummaryTime, pushSubscribed, rosaryMode, setRosaryMode, fontSize, setFontSize, fontFamily, setFontFamily, shareStreaks, setShareStreaks, readAlong, setReadAlong } = useAppStore();
     const tPalavra = useTranslations().palavra;
     // Per identity: the toggle reflects and sets this pubkey's own choice,
     // so a second account on the same browser starts from its own answer.
@@ -584,6 +584,28 @@ export default function Profile() {
                                 </button>
                             ))}
                         </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-4">
+                        <div>
+                            <p className="text-sm font-medium">Acompanhar a leitura</p>
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                                Sublinha o que o áudio está a dizer. Desligado, só ouves.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setReadAlong(!readAlong)}
+                            role="switch"
+                            aria-checked={readAlong}
+                            aria-label="Acompanhar a leitura"
+                            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-liturgy-700 dark:focus:ring-liturgy-400 focus:ring-offset-2 ${readAlong ? 'bg-liturgy-600' : 'bg-zinc-200 dark:bg-zinc-700'}`}
+                        >
+                            <span
+                                aria-hidden="true"
+                                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${readAlong ? 'translate-x-5' : 'translate-x-0'}`}
+                            />
+                        </button>
                     </div>
 
                     {/* Rosary Mode — segmented so both options are always visible */}

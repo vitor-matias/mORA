@@ -553,6 +553,9 @@ interface AppState {
     // Publishing streaks to Nostr relays is opt-in (and encrypted) — prayer
     // activity is sensitive by default.
     shareStreaks: boolean;
+    /** Underline and follow the words a recording is saying. This device's own; off, it just plays. */
+    readAlong: boolean;
+    setReadAlong: (readAlong: boolean) => void;
     setShareStreaks: (share: boolean) => void;
 
     /** Prayers starred in the Devocionário. Read with `starredIds` for the
@@ -673,6 +676,8 @@ export const useAppStore = create<AppState>()(
 
             bottomBarYielded: false,
             setBottomBarYielded: (bottomBarYielded) => set({ bottomBarYielded }),
+            readAlong: true,
+            setReadAlong: (readAlong) => set({ readAlong }),
             shareStreaks: false,
             setShareStreaks: (shareStreaks) => set({ shareStreaks }),
 

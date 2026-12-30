@@ -1,13 +1,18 @@
-import { useEffect, useRef, useState, type AudioHTMLAttributes, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type AudioHTMLAttributes, type CSSProperties, type RefObject } from "react";
 import { leavePlayback, playbackWaiting, recordingExists, takePlayback } from "@/lib/hourAudio";
+import { useReadAlong } from "@/lib/useReadAlong";
+import { useAppStore } from "@/store/app";
 
 /**
  * The player for an Hour's reading, shown only when its file exists. Give it `key={src}`.
  * `className` and `style` are for the box around it, so whatever they add goes when the player does.
  * `onShown` reports whether the box is on screen, for layout that has to clear it.
  * `events` are for a page that follows the playback.
+ * `text` is where the words it says are printed, to mark them as they are said; `still`, without moving the page.
  */
-export function HourAudio({ src, label, className = "", style, onShown, events }: { src: string; label: string; className?: string; style?: CSSProperties; onShown?: (shown: boolean) => void; events?: Pick<AudioHTMLAttributes<HTMLAudioElement>, "onLoadedMetadata" | "onTimeUpdate" | "onPlaying" | "onEnded"> }) {
+export function HourAudio({ src, label, className = "", style, onShown, events, text, still }: { src: string; label: string; className?: string; style?: CSSProperties; onShown?: (shown: boolean) => void; events?: Pick<AudioHTMLAttributes<HTMLAudioElement>, "onLoadedMetadata" | "onTimeUpdate" | "onPlaying" | "onEnded">; text?: RefObject<HTMLElement | null>; still?: boolean }) {
+    const readAlong = useAppStore((s) => s.readAlong);
+    const along = useReadAlong(src, readAlong ? text : undefined, still);
     const [available, setAvailable] = useState(false);
     const audio = useRef<HTMLAudioElement>(null);
     useEffect(() => {
@@ -74,8 +79,12 @@ export function HourAudio({ src, label, className = "", style, onShown, events }
                 controls
                 preload="metadata"
                 src={src}
-                onPlay={keepLocal}
                 {...events}
+                onPlay={() => { keepLocal(); along.onPlay(); }}
+                onPause={along.onPause}
+                onSeeking={along.onSeeking}
+                onTimeUpdate={(e) => { along.onTime(e.currentTarget); events?.onTimeUpdate?.(e); }}
+                onEnded={(e) => { along.onEnded(); events?.onEnded?.(e); }}
                 aria-label={`Ouvir ${label}`}
                 className="block w-full h-10"
             />

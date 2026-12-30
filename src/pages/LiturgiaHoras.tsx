@@ -606,6 +606,7 @@ export default function LiturgiaHoras() {
     // scrolled; from lg it is in the sticky sidebar. Where the bar ends is measured, as its height follows the text size.
     const dockTop = useDockTop([hasSidebar, loading]);
     const [dockShown, setDockShown] = useState(false);
+    const officeRef = useRef<HTMLDivElement>(null);
     const hourAudio = (className = '', style?: CSSProperties, onShown?: (shown: boolean) => void) => audioSrc && (
         <HourAudio
             key={audioSrc}
@@ -614,6 +615,8 @@ export default function LiturgiaHoras() {
             className={className}
             style={style}
             onShown={onShown}
+            text={officeRef}
+            still={scroll.isScrolling}
             // Listening to the end counts as praying it, like reading to the end. The date is checked when it
             // ends, as the day may have turned without a render; a second count in one day does nothing.
             events={{ onEnded: () => { if (activeHour && selectedDateStr === formatISODate(getDefaultHoursDate())) markAsPrayed(activeHour); } }}
@@ -918,7 +921,7 @@ export default function LiturgiaHoras() {
                             {!hasSidebar && hourAudio('sticky z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 bg-[rgb(var(--app-bg))]', { top: dockTop }, setDockShown)}
 
                             {/* Content */}
-                            <div className="flex-1">
+                            <div ref={officeRef} className="flex-1">
                                 {altActive && assembled === undefined ? (
                                     <div className="flex flex-col items-center justify-center space-y-3 py-16">
                                         <div className="h-6 w-6 rounded-full border-4 border-zinc-200 dark:border-zinc-800 border-t-liturgy-700 dark:border-t-liturgy-400 animate-spin" />
