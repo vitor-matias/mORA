@@ -86,6 +86,20 @@ describe('publishMissingResults', () => {
     });
     afterEach(() => { vi.useRealTimers(); });
 
+    it('does not send a result the month ended on while it was being signed', async () => {
+        vi.setSystemTime(new Date('2026-12-31T23:59:59Z'));
+        usePalavraStore.setState({ plays: { [day(0)]: finished() } });
+        signEvent.mockImplementationOnce(async (t: object) => {
+            vi.setSystemTime(new Date('2027-01-01T00:00:05Z'));
+            return { ...t, id: 'signed', pubkey: ME, sig: 'sig' };
+        });
+
+        await publishMissingResults(ME);
+
+        expect(signEvent).toHaveBeenCalled();
+        expect(publishedTags()).toEqual([]);
+    });
+
     // The podium is awarded on the 1st: a game not sent in time is lost.
     it('does not send a game from a month that has ended', async () => {
         vi.setSystemTime(new Date('2027-01-01T00:10:00Z'));

@@ -211,9 +211,7 @@ async function doPublishMissingResults(pubkey: string): Promise<void> {
     const dates = Array.from(
         { length: CATCH_UP_DAYS },
         (_, back) => formatUTCDate(new Date(today - back * 86_400_000)),
-    ).reverse() // Oldest first: a backlog drains in the order it was played.
-        // Never into a month that has ended: its podium is awarded on the 1st.
-        .filter((date) => monthOf(date) === monthOf(formatUTCDate(new Date(today))));
+    ).reverse(); // Oldest first: a backlog drains in the order it was played.
 
     let published = 0;
     for (const date of dates) {
@@ -279,6 +277,7 @@ export async function publishPalavraResult(
     }
     if (!sharesResults(usePalavraStore.getState(), pubkey)) return false;
     if (!isFinished(play)) return false;
+    if (monthHasEnded(date)) return false;
     // A passkey-protected key that hasn't been unlocked this session has no
     // signer, so mining a proof of work for an event nothing can sign is
     // seconds of a phone's CPU for nothing. The notice above the boards asks
@@ -329,6 +328,11 @@ async function resultOnRelays(pubkey: string, date: string): Promise<boolean> {
     } catch {
         return false;
     }
+}
+
+/** A month's podium is awarded on the 1st, so nothing is sent into it after. */
+function monthHasEnded(date: string): boolean {
+    return monthOf(date) < monthOf(formatUTCDate(new Date()));
 }
 
 /** Mine, sign and send one result. True only once a relay has accepted it. */
@@ -399,6 +403,8 @@ async function sendResult(date: string, play: PalavraPlay, pubkey: string): Prom
             );
             return false;
         }
+        // Again here: mining and signing can run past midnight.
+        if (monthHasEnded(date)) return false;
         await pool.event(event, { signal: AbortSignal.timeout(RELAY_PUBLISH_TIMEOUT_MS) });
         // Straight into the boards' cache. `pool.event` returns on the first
         // relay to accept, and the read that follows can easily be ended by
