@@ -394,6 +394,11 @@ async function broadcast(event) {
 
 // ── The podium ───────────────────────────────────────────────────────────
 
+/** Sent before the month ended (UTC). Later arrivals don't count, so every
+    retry of the job sees the same podium. */
+export const sentInTime = (event, month) =>
+    event.created_at < Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 1) / 1000;
+
 /**
  * The month's top finishers, scored exactly as the app scores them.
  *
@@ -405,8 +410,9 @@ async function broadcast(event) {
 export async function podiumFor(month) {
     const days = monthDays(month);
     const { events, unreadRelays, saturatedDays } = await resultEventsFor(days);
+    const inTime = events.filter((event) => sentInTime(event, month));
     const results = days.flatMap((date) =>
-        entriesFromEvents(events, date).map((entry) => ({ ...entry, date })));
+        entriesFromEvents(inTime, date).map((entry) => ({ ...entry, date })));
 
     return {
         podium: tallyMonth(results, liveThrough(month, utcToday()), PODIUM),
