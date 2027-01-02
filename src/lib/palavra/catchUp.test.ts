@@ -81,6 +81,33 @@ describe('publishMissingResults', () => {
             ({ ...t, id: 'signed', pubkey: signedIn, sig: 'sig' }));
         usePalavraStore.setState({ plays: {}, publishedResults: {}, sharing: { [ME]: true } });
         usePublishStatus.setState({ byKey: {} });
+        // Mid-month, so the days before "today" are in the same month.
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T12:00:00Z') });
+    });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('does not send a result the month ended on while it was being signed', async () => {
+        vi.setSystemTime(new Date('2026-12-31T23:59:59Z'));
+        usePalavraStore.setState({ plays: { [day(0)]: finished() } });
+        signEvent.mockImplementationOnce(async (t: object) => {
+            vi.setSystemTime(new Date('2027-01-01T00:00:05Z'));
+            return { ...t, id: 'signed', pubkey: ME, sig: 'sig' };
+        });
+
+        await publishMissingResults(ME);
+
+        expect(signEvent).toHaveBeenCalled();
+        expect(publishedTags()).toEqual([]);
+    });
+
+    // The podium is awarded on the 1st: a game not sent in time is lost.
+    it('does not send a game from a month that has ended', async () => {
+        vi.setSystemTime(new Date('2027-01-01T00:10:00Z'));
+        usePalavraStore.setState({ plays: { [day(1)]: finished() } });
+
+        await publishMissingResults(ME);
+
+        expect(publishedTags()).toEqual([]);
     });
 
     // The bug this exists for: a game finished late in the UTC day whose

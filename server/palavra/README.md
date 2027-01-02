@@ -386,9 +386,9 @@ award it by hand with its `YYYY-MM`.
 ## Scheduling the awards
 
 `.github/workflows/badges.yml` runs the job daily at 03:00 UTC and always
-targets *last* month. It awards nothing before the 8th, because the app
-publishes a game it could not send up to a week late; the rest of the month is
-a retry window. Daily rather than once, on the 8th, for the same reason the puzzle publisher runs hourly: GitHub's
+targets *last* month, so the podium is awarded on the 1st. The app never sends a
+game from a month that has ended, and the job ignores any sent after it; the
+rest of the month is a retry window. Daily rather than once, on the 1st, for the same reason the puzzle publisher runs hourly: GitHub's
 scheduled jobs are best-effort, and a once-a-month job that gets skipped is a
 month with no podium. Every run after a successful one does nothing but a
 query, because the job asks the relays what it has already awarded.

@@ -89,13 +89,6 @@ export function monthDays(month: string, notAfter?: string): string[] {
     relays, today included (see publishMissingResults in nostr.ts). */
 export const CATCH_UP_DAYS = 7;
 
-/** Whether every result a month can still receive is in: `today` is past the
-    days on which the app would publish its last game late. */
-export function isSettled(month: string, today: string): boolean {
-    const past = new Date(Date.parse(`${today}T00:00:00Z`) - CATCH_UP_DAYS * 86_400_000);
-    return month < monthOf(past.toISOString());
-}
-
 /**
  * The day a month's streaks are judged alive against.
  *

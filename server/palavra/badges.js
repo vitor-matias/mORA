@@ -21,7 +21,7 @@
 // choice. Nothing here touches anyone else's profile.
 //
 // Two things this file is careful about, because both are irreversible. It
-// refuses to award a month that can still receive results, and it refuses to award one
+// refuses to award a month that has not finished, and it refuses to award one
 // twice — an award is a permanent public event naming a person, and there is
 // no unsaying it.
 
@@ -46,8 +46,6 @@ import {
     newestPerDay,
 } from '../../src/lib/palavra/results.ts';
 import {
-    CATCH_UP_DAYS,
-    isSettled,
     liveThrough,
     monthDays,
     monthOf,
@@ -396,6 +394,11 @@ async function broadcast(event) {
 
 // ── The podium ───────────────────────────────────────────────────────────
 
+/** Sent before the month ended (UTC). Later arrivals don't count, so every
+    retry of the job sees the same podium. */
+export const sentInTime = (event, month) =>
+    event.created_at < Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 1) / 1000;
+
 /**
  * The month's top finishers, scored exactly as the app scores them.
  *
@@ -407,8 +410,9 @@ async function broadcast(event) {
 export async function podiumFor(month) {
     const days = monthDays(month);
     const { events, unreadRelays, saturatedDays } = await resultEventsFor(days);
+    const inTime = events.filter((event) => sentInTime(event, month));
     const results = days.flatMap((date) =>
-        entriesFromEvents(events, date).map((entry) => ({ ...entry, date })));
+        entriesFromEvents(inTime, date).map((entry) => ({ ...entry, date })));
 
     return {
         podium: tallyMonth(results, liveThrough(month, utcToday()), PODIUM),
@@ -548,13 +552,6 @@ async function main() {
             + ' Use --dry-run to see the standings so far.',
         );
         process.exit(1);
-    }
-
-    // Over, but the app still publishes games it could not send on the day. The
-    // daily run waits quietly for its turn; asked for by name, it is an error.
-    if (!isSettled(month, utcToday()) && !dryRun) {
-        console.log(`${month} can still receive results: the app publishes them up to ${CATCH_UP_DAYS} days late. Not awarding yet.`);
-        process.exit(monthArg ? 1 : 0);
     }
 
     // Read before signing: a dry run of an unfinished month shouldn't need the
