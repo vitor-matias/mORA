@@ -21,7 +21,7 @@
 // choice. Nothing here touches anyone else's profile.
 //
 // Two things this file is careful about, because both are irreversible. It
-// refuses to award a month that can still receive results, and it refuses to award one
+// refuses to award a month that has not finished, and it refuses to award one
 // twice — an award is a permanent public event naming a person, and there is
 // no unsaying it.
 
@@ -46,8 +46,6 @@ import {
     newestPerDay,
 } from '../../src/lib/palavra/results.ts';
 import {
-    CATCH_UP_DAYS,
-    isSettled,
     liveThrough,
     monthDays,
     monthOf,
@@ -548,13 +546,6 @@ async function main() {
             + ' Use --dry-run to see the standings so far.',
         );
         process.exit(1);
-    }
-
-    // Over, but the app still publishes games it could not send on the day. The
-    // daily run waits quietly for its turn; asked for by name, it is an error.
-    if (!isSettled(month, utcToday()) && !dryRun) {
-        console.log(`${month} can still receive results: the app publishes them up to ${CATCH_UP_DAYS} days late. Not awarding yet.`);
-        process.exit(monthArg ? 1 : 0);
     }
 
     // Read before signing: a dry run of an unfinished month shouldn't need the

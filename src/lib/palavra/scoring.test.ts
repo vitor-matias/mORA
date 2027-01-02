@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-    isSettled,
     liveThrough,
     monthDays,
     monthOf,
@@ -59,15 +58,6 @@ describe('pointsFor', () => {
 describe('monthOf', () => {
     it('takes the month off a puzzle day', () => {
         expect(monthOf('2026-08-16')).toBe('2026-08');
-    });
-});
-
-describe('isSettled', () => {
-    it('waits a week after the month ends, for games published late', () => {
-        expect(isSettled('2026-12', '2026-12-31')).toBe(false);
-        expect(isSettled('2026-12', '2027-01-07')).toBe(false);
-        expect(isSettled('2026-12', '2027-01-08')).toBe(true);
-        expect(isSettled('2026-10', '2026-12-01')).toBe(true);
     });
 });
 

@@ -48,7 +48,7 @@ import {
 import { MAX_GUESSES } from './types';
 import { meetsPow, minePalavraEvent } from './pow';
 import { rememberResults } from './resultCache';
-import { CATCH_UP_DAYS } from './scoring';
+import { CATCH_UP_DAYS, monthOf } from './scoring';
 import { publishKey, setPublishState, usePublishStatus } from './publishStatus';
 
 /** The private cross-device log. */
@@ -211,7 +211,9 @@ async function doPublishMissingResults(pubkey: string): Promise<void> {
     const dates = Array.from(
         { length: CATCH_UP_DAYS },
         (_, back) => formatUTCDate(new Date(today - back * 86_400_000)),
-    ).reverse(); // Oldest first: a backlog drains in the order it was played.
+    ).reverse() // Oldest first: a backlog drains in the order it was played.
+        // Never into a month that has ended: its podium is awarded on the 1st.
+        .filter((date) => monthOf(date) === monthOf(formatUTCDate(new Date(today))));
 
     let published = 0;
     for (const date of dates) {
